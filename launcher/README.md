@@ -42,7 +42,24 @@ docker compose -f docker-compose.base44.yml up -d --build
 # puis, dans l'aperçu : « Lancer le jeu »
 ```
 
-### Sans Base44 (sur votre machine)
+### Sous Windows, sans Docker ni Wine
+
+Le jeu est un exécutable Windows : sur un PC Windows il n'a besoin ni de
+conteneur ni de Wine. Un petit lanceur natif démarre le jeu **et** la fenêtre
+annexe, puis place celle-ci juste à droite du jeu :
+
+```bat
+local\lancer-le-jeu.bat
+:: ou, en ligne de commande
+py local\launch.py
+```
+
+Prérequis : Python 3 pour Windows (Tkinter est inclus). Le lanceur utilise
+`TheEscapists.exe` à la racine du dépôt et `launcher/companion.py` ; il ferme
+l'annexe quand vous quittez le jeu. Laissez le jeu en mode fenêtré (option du
+jeu), sinon il occupe tout l'écran et masque l'annexe.
+
+### Sans Base44, en conteneur (Linux, macOS, Windows)
 
 Rien ne dépend de Base44 : tout (écran virtuel, jeu, fenêtre annexe) tourne
 dans le conteneur. Depuis la racine du dépôt, avec Docker installé :
