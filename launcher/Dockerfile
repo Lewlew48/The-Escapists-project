@@ -17,8 +17,8 @@ RUN dpkg --add-architecture i386 \
  && apt-get install -y --no-install-recommends \
       xserver-xorg-core xserver-xorg-video-dummy xauth \
       x11vnc novnc websockify \
-      xdotool x11-utils imagemagick \
-      python3 python3-tk \
+      xdotool x11-utils xinput imagemagick \
+      python3 python3-tk python3-pip python3-venv \
       libgl1-mesa-dri libglx-mesa0 libgl1:i386 libglx-mesa0:i386 libgl1-mesa-dri:i386 \
       libegl1 libegl1:i386 \
       libxcomposite1:i386 libxdamage1:i386 libxfixes3:i386 libxext6:i386 \
@@ -26,11 +26,21 @@ RUN dpkg --add-architecture i386 \
       fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
 
+# IA dédiée au jeu (PyTorch CPU, numpy, Pillow) : aucun service externe.
+COPY ai/requirements.txt /tmp/ai-requirements.txt
+RUN python3 -m pip install --no-cache-dir --break-system-packages --no-deps \
+      --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 \
+ && python3 -m pip install --no-cache-dir --break-system-packages \
+      filelock typing-extensions sympy networkx jinja2 fsspec \
+ && python3 -m pip install --no-cache-dir --break-system-packages -r /tmp/ai-requirements.txt
+
 ENV DISPLAY=:99 \
     WINEARCH=win32 \
     WINEPREFIX=/wine \
     WINEDLLOVERRIDES=mscoree,mshtml= \
-    GAME_DIR=/game
+    GAME_DIR=/game \
+    PYTHONDONTWRITEBYTECODE=1 \
+    AI_DATA_DIR=/game/ai
 
 COPY launcher/xorg.conf /etc/X11/xorg-dummy.conf
 COPY launcher/entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -141,3 +141,62 @@ fetch('/api/status')
     if (state.running) showStage();
   })
   .catch(() => {});
+
+// --- IA du jeu ---------------------------------------------------------
+const aiState = document.getElementById('ai-state');
+const aiLogEl = document.getElementById('ai-log');
+const aiRecord = document.getElementById('ai-record');
+const aiTrain = document.getElementById('ai-train');
+const aiPlay = document.getElementById('ai-play');
+const aiStop = document.getElementById('ai-stop');
+let recording = false;
+
+function renderAi(status) {
+  const task = status.task;
+  recording = Boolean(task && task.kind === 'record');
+  aiRecord.textContent = recording ? "Arrêter l'enregistrement" : 'Enregistrer le tuto';
+
+  const state = status.state || {};
+  let label = 'inactif';
+  if (task) label = `${task.kind} en cours`;
+  else if (state.task === 'termine') label = 'entraînement terminé';
+  const details = [];
+  if (state.episodes !== undefined) details.push(`épisodes : ${state.episodes}`);
+  if (state.update !== undefined) details.push(`mise à jour ${state.update}/${state.updates}`);
+  if (state.reward !== undefined) details.push(`récompense ${state.reward}`);
+  aiState.textContent = details.length ? `${label} — ${details.join(' · ')}` : label;
+
+  aiLogEl.textContent = (status.log || []).slice(-8).join('\n');
+  aiTrain.disabled = Boolean(task);
+  aiPlay.disabled = Boolean(task);
+  aiStop.disabled = !task;
+}
+
+async function aiRefresh() {
+  try {
+    const res = await fetch('/api/ai/status');
+    renderAi(await res.json());
+  } catch (err) {
+    /* lanceur injoignable */
+  }
+}
+
+async function aiAction(path) {
+  try {
+    const res = await fetch(path, { method: 'POST' });
+    const body = await res.json();
+    if (body.error) aiState.textContent = body.error;
+  } catch (err) {
+    aiState.textContent = 'Impossible de contacter le lanceur.';
+  }
+  await aiRefresh();
+}
+
+aiRecord.addEventListener('click', () =>
+  aiAction(recording ? '/api/ai/record/stop' : '/api/ai/record/start'));
+aiTrain.addEventListener('click', () => aiAction('/api/ai/train?updates=20&steps=128'));
+aiPlay.addEventListener('click', () => aiAction('/api/ai/play?steps=300'));
+aiStop.addEventListener('click', () => aiAction('/api/ai/stop'));
+setInterval(() => {
+  if (!stage.hidden) aiRefresh();
+}, 3000);

@@ -95,6 +95,25 @@ fichier puis cliquez sur « Relancer » pour la mettre à jour.
 | `POST /api/stop` | ferme le jeu (`wineserver -k`) |
 | `GET /api/status` | `{ running, startedAt }` |
 | `GET /health` | sonde de santé du conteneur |
+| `GET /api/ai/status` | tâche IA en cours, état, journal |
+| `POST /api/ai/record/start` / `record/stop` | enregistrement du tutoriel |
+| `POST /api/ai/train` | imitation puis renforcement |
+| `POST /api/ai/play` | le modèle joue |
+| `POST /api/ai/stop` | stoppe la tâche IA |
+
+## IA dédiée au jeu
+
+Sous l'écran, le panneau « IA du jeu » pilote un système d'apprentissage complet,
+sans LLM ni service externe (PyTorch CPU dans le conteneur) :
+
+- **Enregistrer le tuto** : capture l'écran, le HUD et vos touches pendant que
+  vous jouez ;
+- **Entraîner** : imitation des démonstrations, puis renforcement (PPO) sur le
+  jeu réel ;
+- **Laisser l'IA jouer** : le meilleur modèle joue tout seul ;
+- **Arrêter** : stoppe la tâche en cours.
+
+Actions, récompenses, checkpoints et limites : [`ai/README.md`](../ai/README.md).
 
 ## Développement
 

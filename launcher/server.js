@@ -28,6 +28,48 @@ const DISPLAY = process.env.DISPLAY || ':99';
 const VNC_PORT = Number(process.env.VNC_PORT || 6080);
 const NOVNC_DIR = process.env.NOVNC_DIR || '/usr/share/novnc';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// IA dédiée au jeu (voir ai/) : enregistrement, imitation, renforcement.
+const AI_ROOT = path.join(__dirname, '..');
+const AI_DATA = process.env.AI_DATA_DIR || '/game/ai';
+const aiLog = [];
+let aiTask = null;
+
+function aiPush(line) {
+  aiLog.push(line);
+  if (aiLog.length > 80) aiLog.shift();
+}
+
+function aiStatus() {
+  let state = null;
+  try {
+    state = JSON.parse(fs.readFileSync(path.join(AI_DATA, 'state.json'), 'utf8'));
+  } catch (err) {
+    state = null;
+  }
+  return {
+    task: aiTask ? { kind: aiTask.kind, startedAt: aiTask.startedAt } : null,
+    state,
+    log: aiLog.slice(-20),
+  };
+}
+
+function startAi(kind, args) {
+  if (aiTask) return { error: 'Une tâche tourne déjà.', kind: aiTask.kind };
+  const child = spawn('python3', ['-m', 'ai.cli', ...args], {
+    cwd: AI_ROOT,
+    env: { ...process.env, PYTHONPATH: AI_ROOT, PYTHONDONTWRITEBYTECODE: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  aiTask = { kind, child, startedAt: Date.now() };
+  const collect = (chunk) => String(chunk).split('\n').filter(Boolean).forEach(aiPush);
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
+  child.on('exit', (code) => {
+    aiPush(`[${kind}] terminé (code ${code})`);
+    aiTask = null;
+  });
+  return { started: true, kind };
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -263,6 +305,53 @@ const server = http.createServer((req, res) => {
 
   if (pathname === '/api/restart' && req.method === 'POST') {
     restartGame().then((state) => sendJson(res, 200, state));
+    return;
+  }
+
+  // --- IA dédiée au jeu -------------------------------------------------
+  if (pathname === '/api/ai/status') {
+    sendJson(res, 200, aiStatus());
+    return;
+  }
+
+  if (pathname === '/api/ai/record/start' && req.method === 'POST') {
+    const label = url.searchParams.get('label') || 'tuto';
+    sendJson(res, 200, startAi('record', ['record', '--label', label]));
+    return;
+  }
+
+  if (pathname === '/api/ai/record/stop' && req.method === 'POST') {
+    if (!aiTask || aiTask.kind !== 'record') {
+      sendJson(res, 409, { error: "aucun enregistrement en cours" });
+      return;
+    }
+    // SIGINT : l'enregistreur sauvegarde l'épisode avant de quitter.
+    aiTask.child.kill('SIGINT');
+    sendJson(res, 200, { stopping: true });
+    return;
+  }
+
+  if (pathname === '/api/ai/train' && req.method === 'POST') {
+    const updates = url.searchParams.get('updates') || '20';
+    const steps = url.searchParams.get('steps') || '128';
+    sendJson(res, 200, startAi('train', ['train', '--updates', updates, '--steps', steps]));
+    return;
+  }
+
+  if (pathname === '/api/ai/play' && req.method === 'POST') {
+    const steps = url.searchParams.get('steps') || '300';
+    sendJson(res, 200, startAi('play', ['play', '--steps', steps]));
+    return;
+  }
+
+  if (pathname === '/api/ai/stop' && req.method === 'POST') {
+    if (!aiTask) {
+      sendJson(res, 200, { stopped: false });
+      return;
+    }
+    aiTask.child.kill(aiTask.kind === 'record' ? 'SIGINT' : 'SIGKILL');
+    aiTask = null;
+    sendJson(res, 200, { stopped: true });
     return;
   }
 

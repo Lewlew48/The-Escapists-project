@@ -51,6 +51,20 @@
           ></iframe>
           <div id="booting" class="booting">Démarrage du jeu…</div>
         </div>
+
+        <section class="ai" id="ai">
+          <header class="ai-head">
+            <h2>IA du jeu</h2>
+            <span id="ai-state" class="ai-state" role="status">inactif</span>
+          </header>
+          <div class="ai-actions">
+            <button id="ai-record" class="ghost">Enregistrer le tuto</button>
+            <button id="ai-train" class="ghost">Entraîner</button>
+            <button id="ai-play" class="ghost">Laisser l'IA jouer</button>
+            <button id="ai-stop" class="ghost danger">Arrêter</button>
+          </div>
+          <pre id="ai-log" class="ai-log" aria-live="polite"></pre>
+        </section>
       </section>
     </main>
 
