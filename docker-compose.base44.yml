@@ -1,0 +1,40 @@
+services:
+  game:
+    build:
+      context: ${BASE44_PROJECT_ROOT}
+      dockerfile: launcher/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - BASE44_PREVIEW_MODE
+      - DISPLAY=:99
+      - WINEARCH=win32
+      - WINEPREFIX=/wine
+      - WINEDLLOVERRIDES=mscoree,mshtml=
+      - GAME_DIR=/game
+    volumes:
+      - ${BASE44_PROJECT_ROOT}:/app:ro
+      - game-data:/game
+      - wine-prefix:/wine
+    shm_size: 1gb
+    restart: on-failure
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+          || { echo 'launcher: down'; exit 1; };
+          xdpyinfo -display :99 >/dev/null 2>&1
+          || { echo 'display: down'; exit 1; };
+          pgrep -x Xorg >/dev/null || { echo 'xorg: down'; exit 1; };
+          pgrep -x x11vnc >/dev/null || { echo 'x11vnc: down'; exit 1; };
+          node -e "require('net').connect(6080,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"
+          || { echo 'websockify: down'; exit 1; }
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+volumes:
+  game-data:
+  wine-prefix:
