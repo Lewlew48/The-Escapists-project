@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Escapists — Lanceur</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section id="lobby" class="lobby">
+        <p class="eyebrow">Lanceur</p>
+        <h1>The Escapists</h1>
+        <p class="lede">
+          Le jeu tourne sur la machine de l'aperçu et s'affiche ici. Cliquez sur
+          « Lancer le jeu », puis sur l'écran pour capturer le clavier.
+        </p>
+
+        <button id="launch" class="launch">Lancer le jeu</button>
+        <p id="hint" class="hint" role="status"></p>
+
+        <div class="controls">
+          <h2>Commandes</h2>
+          <dl>
+            <div><dt>Haut</dt><dd><kbd>Z</kbd></dd></div>
+            <div><dt>Bas</dt><dd><kbd>S</kbd></dd></div>
+            <div><dt>Gauche</dt><dd><kbd>Q</kbd></dd></div>
+            <div><dt>Droite</dt><dd><kbd>D</kbd></dd></div>
+            <div><dt>Action 1</dt><dd><kbd>A</kbd></dd></div>
+            <div><dt>Action 2</dt><dd><kbd>E</kbd></dd></div>
+            <div><dt>Combat</dt><dd><kbd>Espace</kbd></dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section id="stage" class="stage" hidden>
+        <header class="stage-bar">
+          <span class="dot"></span>
+          <span class="stage-title">The Escapists</span>
+          <div class="stage-actions">
+            <button id="restart" class="ghost">Relancer</button>
+            <button id="quit" class="ghost danger">Quitter</button>
+          </div>
+        </header>
+        <div class="screen">
+          <iframe
+            id="screen"
+            title="Écran du jeu"
+            allow="autoplay; fullscreen"
+            allowfullscreen
+          ></iframe>
+          <div id="booting" class="booting">Démarrage du jeu…</div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
