@@ -12,7 +12,7 @@ un conteneur Linux :
 | Brique | Rôle |
 | --- | --- |
 | `Xorg` + pilote `dummy` (`xorg.conf`) | écran virtuel 1280x750 avec GLX et Composite |
-| `companion.py` (Python/Tk) | fenêtre annexe, à droite du jeu (emplacement réservé) |
+| `companion.py` (Python/Tk) | vision de l'IA, à droite du jeu (image réseau, HUD, état de la tâche) |
 | `Wine` 11 (WineHQ) | exécute `TheEscapists.exe` |
 | `x11vnc` | expose l'écran virtuel en RFB sur `127.0.0.1:5900` |
 | `websockify` | traduit RFB en WebSocket sur `127.0.0.1:6080` |
@@ -21,6 +21,10 @@ un conteneur Linux :
 
 Points importants :
 
+- La fenêtre annexe est l'interface de vision de l'IA : elle capture la fenêtre
+  du jeu toutes les 0,5 s, y affiche l'image 96 × 96 donnée au réseau, l'heure
+  lue dans le HUD (`ai/hud.py`) et l'état de la tâche, interrogé sur
+  `/api/ai/status` (enregistrement, entraînement, jeu).
 - Le jeu est lancé avec `wine explorer /desktop=Escapists,960x750`, c'est-à-dire
   dans un « bureau virtuel » Wine. Sans lui, Direct3D dessine hors écran et le
   flux VNC reste noir.

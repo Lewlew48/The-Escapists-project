@@ -1,25 +1,288 @@
 #!/usr/bin/env python3
-"""Fenêtre annexe affichée à côté du jeu.
+"""Fenêtre annexe : la vision de l'IA, ouverte à côté du jeu.
 
-Emplacement réservé : c'est ici que viendra l'outil qui accompagne le jeu
-(carte, notes, statistiques...). Elle est ouverte par /api/launch en même temps
-que le jeu et fermée par /api/stop, sur le même écran virtuel que le jeu
-(à droite de la fenêtre Wine, voir COMPANION_X / COMPANION_Y).
+Affiche en direct ce que le réseau perçoit du jeu (l'image 96 × 96 en niveaux
+de gris qu'il reçoit), l'heure lue dans le HUD par `ai.hud` et l'état de la
+tâche d'apprentissage (enregistrement, entraînement, jeu). Le lanceur ouvre
+cette fenêtre avec le jeu et la ferme avec lui.
+
+Hors conteneur (lanceur Windows natif), les modules `ai` peuvent manquer : la
+fenêtre s'ouvre quand même et indique que la vision n'est pas disponible.
 """
 
+import io
+import json
 import os
+import sys
+import threading
+import time
 import tkinter as tk
+import urllib.request
 
 WIDTH = int(os.environ.get("COMPANION_WIDTH", "320"))
 HEIGHT = int(os.environ.get("COMPANION_HEIGHT", "750"))
 X = int(os.environ.get("COMPANION_X", "960"))
 Y = int(os.environ.get("COMPANION_Y", "0"))
 
+LAUNCHER_PORT = os.environ.get("LAUNCHER_PORT", "3000")
+STATUS_URL = f"http://127.0.0.1:{LAUNCHER_PORT}/api/ai/status"
+
+CAPTURE_INTERVAL = 0.5     # secondes entre deux images
+REFRESH_MS = 400           # rafraîchissement de la fenêtre
+
 BACKGROUND = "#16181b"
 SURFACE = "#1f2226"
 INK = "#e8eaed"
 MUTED = "#8b929c"
 ACCENT = "#4ade80"
+
+TASK_LABELS = {"record": "enregistrement", "train": "entraînement", "play": "l'IA joue"}
+STATE_LABELS = {"imitation": "imitation", "entrainement": "entraînement", "termine": "terminé"}
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+try:
+    from PIL import Image
+
+    from ai import screen
+    from ai.control import game_window
+    from ai.hud import HudReader
+except Exception as err:          # hors conteneur : numpy / Pillow absents
+    Image = screen = game_window = HudReader = None
+    VISION_ERROR = f"Vision indisponible ({type(err).__name__})"
+else:
+    VISION_ERROR = None
+
+
+def clock_text(minutes) -> str:
+    if minutes is None:
+        return "—"
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+class VisionFeed(threading.Thread):
+    """Capture l'écran du jeu et interroge le lanceur, en tâche de fond."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.lock = threading.Lock()
+        self.frame = None
+        self.clock = None
+        self.error = VISION_ERROR
+        self.status = {}
+        self.reader = HudReader() if HudReader else None
+        self.stopping = threading.Event()
+
+    def run(self):
+        tick = 0
+        while not self.stopping.is_set():
+            started = time.time()
+            if self.reader is not None:
+                self._capture(tick)
+            self._poll_status()
+            tick += 1
+            self.stopping.wait(max(0.05, CAPTURE_INTERVAL - (time.time() - started)))
+
+    def _capture(self, tick):
+        try:
+            if not game_window():
+                with self.lock:
+                    self.frame, self.clock = None, None
+                return
+            image = screen.grab_game_window()       # la fenêtre du jeu seule
+            frame = screen.to_frame(image)          # image d'entrée du réseau
+            if tick % 2 == 0:
+                self.reader.read(image)             # lecture du HUD (heure)
+            with self.lock:
+                self.frame = frame
+                self.clock = self.reader.last.get("clock")
+                self.error = None
+        except Exception as err:
+            with self.lock:
+                self.frame, self.clock = None, None
+                self.error = str(err)[:90]
+
+    def _poll_status(self):
+        try:
+            with urllib.request.urlopen(STATUS_URL, timeout=1.5) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except Exception:
+            payload = {}
+        with self.lock:
+            self.status = payload
+
+
+class Companion:
+    def __init__(self, root: tk.Tk, feed: VisionFeed):
+        self.root = root
+        self.feed = feed
+        self.photo = None
+        self._build()
+
+    # -- construction -----------------------------------------------------
+    def _build(self):
+        header = tk.Frame(self.root, bg=SURFACE, height=52)
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        tk.Label(
+            header,
+            text="Vision de l'IA",
+            bg=SURFACE,
+            fg=INK,
+            font=("DejaVu Sans", 12, "bold"),
+            anchor="w",
+            padx=16,
+        ).pack(side="left", fill="y")
+        self.state = tk.Label(
+            header,
+            text="inactif",
+            bg=SURFACE,
+            fg=MUTED,
+            font=("DejaVu Sans", 9),
+            anchor="e",
+            padx=16,
+        )
+        self.state.pack(side="right", fill="y")
+
+        body = tk.Frame(self.root, bg=BACKGROUND)
+        body.pack(fill="both", expand=True, padx=16, pady=12)
+
+        self.canvas = tk.Canvas(
+            body,
+            width=192,
+            height=192,
+            bg="#0d0f12",
+            highlightthickness=1,
+            highlightbackground="#2a2f36",
+        )
+        self.canvas.pack()
+        self.image_item = self.canvas.create_image(96, 96, anchor="center")
+        self.text_item = self.canvas.create_text(
+            96,
+            96,
+            text="En attente du jeu…",
+            fill=MUTED,
+            width=170,
+            justify="center",
+            font=("DejaVu Sans", 9),
+        )
+
+        tk.Label(
+            body,
+            text="Image donnée au réseau · 96 × 96",
+            bg=BACKGROUND,
+            fg=MUTED,
+            font=("DejaVu Sans", 8),
+        ).pack(pady=(6, 12))
+
+        card = tk.Frame(body, bg=SURFACE)
+        card.pack(fill="x")
+        card.grid_columnconfigure(1, weight=1)
+        self.values = {}
+        rows = (
+            ("clock", "Heure du jeu"),
+            ("task", "Tâche"),
+            ("progress", "Progrès"),
+            ("reward", "Récompense"),
+        )
+        for index, (key, label) in enumerate(rows):
+            tk.Label(
+                card,
+                text=label,
+                bg=SURFACE,
+                fg=MUTED,
+                font=("DejaVu Sans", 9),
+                anchor="w",
+            ).grid(row=index, column=0, sticky="w", padx=12, pady=5)
+            value = tk.Label(
+                card,
+                text="—",
+                bg=SURFACE,
+                fg=INK,
+                font=("DejaVu Sans", 9, "bold"),
+                anchor="e",
+            )
+            value.grid(row=index, column=1, sticky="e", padx=12, pady=5)
+            self.values[key] = value
+
+        tk.Label(
+            body,
+            text="Journal",
+            bg=BACKGROUND,
+            fg=MUTED,
+            font=("DejaVu Sans", 8, "bold"),
+            anchor="w",
+        ).pack(fill="x", pady=(14, 4))
+        self.log = tk.Label(
+            body,
+            text="Aucune tâche.",
+            bg=BACKGROUND,
+            fg=MUTED,
+            font=("DejaVu Sans Mono", 8),
+            justify="left",
+            anchor="nw",
+            wraplength=WIDTH - 40,
+        )
+        self.log.pack(fill="both", expand=True)
+
+        tk.Label(
+            body,
+            text="Commandes : dans le lanceur web.",
+            bg=BACKGROUND,
+            fg=MUTED,
+            font=("DejaVu Sans", 8),
+            anchor="w",
+        ).pack(fill="x", pady=(8, 0))
+
+    # -- rafraîchissement -------------------------------------------------
+    def refresh(self):
+        with self.feed.lock:
+            frame = self.feed.frame
+            clock = self.feed.clock
+            status = self.feed.status
+            error = self.feed.error
+        self._render_frame(frame, error)
+        self._render_status(status, clock)
+        self.root.after(REFRESH_MS, self.refresh)
+
+    def _render_frame(self, frame, error):
+        if frame is None:
+            self.photo = None
+            self.canvas.itemconfigure(self.image_item, image="")
+            self.canvas.itemconfigure(
+                self.text_item, state="normal", text=error or "En attente du jeu…")
+            return
+        image = Image.fromarray(frame, mode="L").resize((192, 192), Image.NEAREST)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        self.photo = tk.PhotoImage(data=buffer.getvalue())
+        self.canvas.itemconfigure(self.text_item, state="hidden")
+        self.canvas.itemconfigure(self.image_item, image=self.photo)
+
+    def _render_status(self, status, clock):
+        task = status.get("task") or {}
+        state = status.get("state") or {}
+        running = TASK_LABELS.get(task.get("kind") or "")
+        label = running or STATE_LABELS.get(state.get("task") or "") or "inactif"
+        self.state.configure(text=label, fg=ACCENT if running else MUTED)
+
+        self.values["clock"].configure(text=clock_text(clock))
+        self.values["task"].configure(text=label)
+
+        progress = "—"
+        if state.get("update") is not None:
+            progress = f"{state['update']}/{state.get('updates', '?')}"
+        elif state.get("episodes") is not None:
+            progress = f"{state['episodes']} épisodes"
+        self.values["progress"].configure(text=progress)
+
+        reward = state.get("reward", state.get("best_reward"))
+        self.values["reward"].configure(text="—" if reward is None else str(reward))
+
+        lines = (status.get("log") or [])[-5:]
+        self.log.configure(text="\n".join(lines) if lines else "Aucune tâche.")
 
 
 def main() -> None:
@@ -29,49 +292,14 @@ def main() -> None:
     root.configure(bg=BACKGROUND)
     root.resizable(False, False)
 
-    header = tk.Frame(root, bg=SURFACE, height=52)
-    header.pack(fill="x")
-    header.pack_propagate(False)
-    tk.Label(
-        header,
-        text="Fenêtre annexe",
-        bg=SURFACE,
-        fg=INK,
-        font=("DejaVu Sans", 12, "bold"),
-        anchor="w",
-        padx=16,
-    ).pack(fill="both", expand=True)
-
-    body = tk.Frame(root, bg=BACKGROUND)
-    body.pack(fill="both", expand=True, padx=16, pady=16)
-
-    tk.Label(
-        body,
-        text="Emplacement réservé",
-        bg=BACKGROUND,
-        fg=ACCENT,
-        font=("DejaVu Sans", 10, "bold"),
-        anchor="w",
-    ).pack(fill="x")
-
-    tk.Label(
-        body,
-        text=(
-            "Cette fenêtre s'ouvre avec le jeu.\n\n"
-            "C'est ici que viendra l'outil qui\n"
-            "l'accompagne : éditez\n"
-            "launcher/companion.py puis relancez\n"
-            "le jeu (« Relancer »)."
-        ),
-        bg=BACKGROUND,
-        fg=MUTED,
-        font=("DejaVu Sans", 9),
-        justify="left",
-        anchor="nw",
-        wraplength=WIDTH - 48,
-    ).pack(fill="x", pady=(10, 0))
-
-    root.mainloop()
+    feed = VisionFeed()
+    feed.start()
+    ui = Companion(root, feed)
+    ui.refresh()
+    try:
+        root.mainloop()
+    finally:
+        feed.stopping.set()
 
 
 if __name__ == "__main__":
