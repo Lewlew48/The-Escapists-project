@@ -32,17 +32,56 @@ function setHint(text) {
   hint.textContent = text;
 }
 
+const CONNECT_TIMEOUT = 12000;
+const MAX_RETRIES = 3;
+let retries = 0;
+let connectWatch = null;
+
+function vncStatus() {
+  try {
+    const el = frame.contentDocument.querySelector('#noVNC_status');
+    return el ? el.textContent.trim() : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+// noVNC has no retry for a failed first connection, so a transient error
+// ("échec de connexion au serveur") would leave the screen dead. Reload the
+// stream a few times until it is connected.
+function connectFrame() {
+  clearInterval(connectWatch);
+  booting.hidden = false;
+  frame.src = vncUrl();
+  const started = Date.now();
+  connectWatch = setInterval(() => {
+    if (/Connected/i.test(vncStatus())) {
+      clearInterval(connectWatch);
+      retries = 0;
+      booting.hidden = true;
+      return;
+    }
+    if (Date.now() - started < CONNECT_TIMEOUT) return;
+    clearInterval(connectWatch);
+    if (retries < MAX_RETRIES) {
+      retries += 1;
+      connectFrame();
+      return;
+    }
+    booting.hidden = true;
+    setHint("L'écran du jeu ne répond pas. Utilisez « Relancer ».");
+  }, 1000);
+}
+
 function showStage() {
   lobby.hidden = true;
   stage.hidden = false;
-  booting.hidden = false;
-  frame.src = vncUrl();
-  setTimeout(() => {
-    booting.hidden = true;
-  }, 6000);
+  retries = 0;
+  connectFrame();
 }
 
 function hideStage() {
+  clearInterval(connectWatch);
   stage.hidden = true;
   lobby.hidden = false;
   frame.src = 'about:blank';
