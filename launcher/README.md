@@ -42,6 +42,20 @@ docker compose -f docker-compose.base44.yml up -d --build
 # puis, dans l'aperçu : « Lancer le jeu »
 ```
 
+### Sans Base44 (sur votre machine)
+
+Rien ne dépend de Base44 : tout (écran virtuel, jeu, fenêtre annexe) tourne
+dans le conteneur. Depuis la racine du dépôt, avec Docker installé :
+
+```sh
+BASE44_PROJECT_ROOT=$PWD docker compose -f docker-compose.base44.yml up -d --build
+# puis http://localhost:3000 → « Lancer le jeu »
+```
+
+Le premier lancement construit l'image (téléchargement de Wine, quelques
+minutes) ; les suivants sont immédiats. La fenêtre annexe s'ouvre de la même
+façon que dans l'aperçu Base44, à droite du jeu.
+
 L'équivalent en ligne de commande :
 
 ```sh
