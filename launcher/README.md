@@ -11,7 +11,8 @@ un conteneur Linux :
 
 | Brique | Rôle |
 | --- | --- |
-| `Xorg` + pilote `dummy` (`xorg.conf`) | écran virtuel 1280x720 avec GLX et Composite |
+| `Xorg` + pilote `dummy` (`xorg.conf`) | écran virtuel 1280x750 avec GLX et Composite |
+| `companion.py` (Python/Tk) | fenêtre annexe, à droite du jeu (emplacement réservé) |
 | `Wine` 11 (WineHQ) | exécute `TheEscapists.exe` |
 | `x11vnc` | expose l'écran virtuel en RFB sur `127.0.0.1:5900` |
 | `websockify` | traduit RFB en WebSocket sur `127.0.0.1:6080` |
@@ -20,7 +21,7 @@ un conteneur Linux :
 
 Points importants :
 
-- Le jeu est lancé avec `wine explorer /desktop=Escapists,1280x720`, c'est-à-dire
+- Le jeu est lancé avec `wine explorer /desktop=Escapists,960x750`, c'est-à-dire
   dans un « bureau virtuel » Wine. Sans lui, Direct3D dessine hors écran et le
   flux VNC reste noir.
 - Wine 8 (paquet Debian) ne présente pas les images du jeu : l'image utilise
@@ -30,6 +31,29 @@ Points importants :
 - Les fichiers du jeu sont copiés au premier démarrage de `/app` vers le volume
   `game-data` (sauvegardes conservées, dépôt intact) ; le préfixe Wine vit dans
   le volume `wine-prefix`.
+
+## Tout lancer d'un coup
+
+Une seule commande démarre l'écran virtuel, le VNC et le serveur web ; ensuite un
+seul clic lance le jeu **et** la fenêtre annexe :
+
+```sh
+docker compose -f docker-compose.base44.yml up -d --build
+# puis, dans l'aperçu : « Lancer le jeu »
+```
+
+L'équivalent en ligne de commande :
+
+```sh
+curl -X POST http://localhost:3000/api/launch   # jeu + fenêtre annexe
+curl -X POST http://localhost:3000/api/restart  # relance les deux
+curl -X POST http://localhost:3000/api/stop     # ferme les deux
+```
+
+La fenêtre annexe est `launcher/companion.py` (Python 3 + Tkinter). Elle s'ouvre
+à droite du jeu (320x750) ; sa position et sa taille se règlent par
+`COMPANION_X`, `COMPANION_Y`, `COMPANION_WIDTH` et `COMPANION_HEIGHT`. Éditez ce
+fichier puis cliquez sur « Relancer » pour la mettre à jour.
 
 ## API
 

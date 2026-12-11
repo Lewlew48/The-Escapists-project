@@ -22,7 +22,7 @@ const GAME_ARGS = (process.env.GAME_ARGS || '').split(' ').filter(Boolean);
 const DESKTOP_NAME = process.env.GAME_DESKTOP || 'Escapists';
 // Matches the X screen (launcher/xorg.conf): the game window is 960x720, so
 // the stream carries the game and almost nothing else.
-const DESKTOP_SIZE = process.env.GAME_DESKTOP_SIZE || '960x750';
+const DESKTOP_SIZE = process.env.GAME_DESKTOP_SIZE || '1280x750';
 const DISPLAY = process.env.DISPLAY || ':99';
 // websockify bridges plain RFB (Xvnc on 5900) to the browser's WebSocket.
 const VNC_PORT = Number(process.env.VNC_PORT || 6080);
@@ -42,8 +42,98 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
+// Placeholder window shown next to the game (see launcher/companion.py).
+const COMPANION_SCRIPT = process.env.COMPANION_SCRIPT || path.join(__dirname, 'companion.py');
+
 let game = null;
 let startedAt = null;
+let companion = null;
+let placer = null;
+
+/**
+ * Layout of the streamed screen: Wine sizes its desktop to the whole X screen
+ * and centres the game inside it, which would hide the companion window.
+ * Shrink the desktop to the game's width and park the game at the top-left, so
+ * the game is on the left and the companion window on the right.
+ *
+ * The game window only appears once the game's own launcher is validated, and
+ * Wine re-centres it after it is mapped, so we wait for it and keep re-parking
+ * for a few seconds.
+ */
+function parkWindows() {
+  if (placer) return;
+  const deadline = Date.now() + 180000;
+  let desktopSized = false;
+  let parkedUntil = 0;
+
+  const retry = () => {
+    if (Date.now() > deadline) {
+      placer = null;
+      return;
+    }
+    placer = setTimeout(tick, 1000);
+  };
+
+  const parkGame = () => {
+    execFile('xdotool', ['search', '--name', '^The Escapists$'], (err, stdout) => {
+      const id = (stdout || '').trim().split('\n').filter(Boolean)[0];
+      if (!id) {
+        retry();
+        return;
+      }
+      if (!parkedUntil) parkedUntil = Date.now() + 10000;
+      execFile('xdotool', ['windowmove', id, '0', '15'], () => {
+        if (Date.now() < parkedUntil) {
+          placer = setTimeout(tick, 700);
+          return;
+        }
+        placer = null;
+      });
+    });
+  };
+
+  const tick = () => {
+    execFile('xdotool', ['search', '--name', 'Wine Desktop'], (err, stdout) => {
+      const desktop = (stdout || '').trim().split('\n').filter(Boolean)[0];
+      if (!desktop) {
+        retry();
+        return;
+      }
+      if (desktopSized) {
+        parkGame();
+        return;
+      }
+      desktopSized = true;
+      execFile('xdotool', ['windowsize', desktop, '960', '750'], () => {
+        execFile('xdotool', ['windowmove', desktop, '0', '0'], () => parkGame());
+      });
+    });
+  };
+
+  placer = setTimeout(tick, 1500);
+}
+
+function startCompanion() {
+  // Kill any leftover from a previous server run so only one window exists.
+  execFile('pkill', ['-f', COMPANION_SCRIPT], () => {
+    companion = spawn('python3', [COMPANION_SCRIPT], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    companion.stdout.on('data', (d) => process.stdout.write(`[annexe] ${d}`));
+    companion.stderr.on('data', (d) => process.stdout.write(`[annexe] ${d}`));
+    companion.on('error', (err) => {
+      console.error('[annexe] failed to start:', err.message);
+      companion = null;
+    });
+    companion.on('exit', (code) => {
+      console.log(`[annexe] exited (code=${code})`);
+      companion = null;
+    });
+  });
+}
+
+function stopCompanion() {
+  companion = null;
+  execFile('pkill', ['-f', COMPANION_SCRIPT], () => {});
+}
 
 /**
  * The real state lives in the X server, not in the child process: `wine explorer`
@@ -58,6 +148,8 @@ function isRunning() {
 }
 
 async function launchGame() {
+  startCompanion();
+  parkWindows();
   if (await isRunning()) return { running: true, startedAt };
 
   return new Promise((resolve) => {
@@ -102,6 +194,11 @@ async function launchGame() {
 }
 
 async function stopGame() {
+  stopCompanion();
+  if (placer) {
+    clearTimeout(placer);
+    placer = null;
+  }
   await new Promise((resolve) => execFile('wineserver', ['-k'], () => resolve()));
   game = null;
   startedAt = null;

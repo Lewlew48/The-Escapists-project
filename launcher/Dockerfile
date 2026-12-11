@@ -18,6 +18,7 @@ RUN dpkg --add-architecture i386 \
       xserver-xorg-core xserver-xorg-video-dummy xauth \
       x11vnc novnc websockify \
       xdotool x11-utils imagemagick \
+      python3 python3-tk \
       libgl1-mesa-dri libglx-mesa0 libgl1:i386 libglx-mesa0:i386 libgl1-mesa-dri:i386 \
       libegl1 libegl1:i386 \
       libxcomposite1:i386 libxdamage1:i386 libxfixes3:i386 libxext6:i386 \

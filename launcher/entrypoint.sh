@@ -15,6 +15,9 @@ fi
 # 2. Virtual X display: a real Xorg server with the dummy driver, so Wine gets
 #    GLX + Composite and Direct3D frames actually reach the framebuffer.
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+  # A container restart leaves the previous X server's lock and socket behind,
+  # which makes the new Xorg refuse to start ("Server is already active").
+  rm -f "/tmp/.X${DISPLAY#:}-lock" "/tmp/.X11-unix/X${DISPLAY#:}"
   echo "[launcher] starting Xorg on $DISPLAY"
   Xorg "$DISPLAY" -noreset -nolisten tcp -config /app/launcher/xorg.conf \
        +extension GLX +extension Composite +extension RANDR >/var/log/xorg.log 2>&1 &
