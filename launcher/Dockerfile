@@ -38,4 +38,5 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 WORKDIR /app
 EXPOSE 3000
 
-CMD ["/usr/local/bin/entrypoint.sh"]
+# Run the entrypoint straight from the mounted source so its edits apply on restart.
+CMD ["sh", "/app/launcher/entrypoint.sh"]

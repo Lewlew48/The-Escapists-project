@@ -20,6 +20,9 @@ const GAME_DIR = process.env.GAME_DIR || '/game';
 const GAME_EXE = process.env.GAME_EXE || 'TheEscapists.exe';
 const GAME_ARGS = (process.env.GAME_ARGS || '').split(' ').filter(Boolean);
 const DESKTOP_NAME = process.env.GAME_DESKTOP || 'Escapists';
+// Matches the X screen (launcher/xorg.conf): the game window is 960x720, so
+// the stream carries the game and almost nothing else.
+const DESKTOP_SIZE = process.env.GAME_DESKTOP_SIZE || '960x750';
 const DISPLAY = process.env.DISPLAY || ':99';
 // websockify bridges plain RFB (Xvnc on 5900) to the browser's WebSocket.
 const VNC_PORT = Number(process.env.VNC_PORT || 6080);
@@ -60,7 +63,7 @@ async function launchGame() {
   return new Promise((resolve) => {
     // Wine's virtual desktop is required: without it Direct3D frames are drawn
     // offscreen and the VNC stream stays black.
-    const args = ['explorer', `/desktop=${DESKTOP_NAME},1280x720`, GAME_EXE, ...GAME_ARGS];
+    const args = ['explorer', `/desktop=${DESKTOP_NAME},${DESKTOP_SIZE}`, GAME_EXE, ...GAME_ARGS];
     console.log('[launcher] starting:', 'wine', args.join(' '));
 
     game = spawn('wine', args, { cwd: GAME_DIR, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });

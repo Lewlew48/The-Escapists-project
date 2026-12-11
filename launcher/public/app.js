@@ -21,7 +21,7 @@ function vncUrl() {
     path: 'vnc/websockify',
     resize: 'scale',
     show_dot: 'false',
-    quality: '6',
+    quality: '9',
     compression: '1',
     logging: 'warn',
   });

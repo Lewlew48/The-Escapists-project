@@ -16,7 +16,7 @@ fi
 #    GLX + Composite and Direct3D frames actually reach the framebuffer.
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
   echo "[launcher] starting Xorg on $DISPLAY"
-  Xorg "$DISPLAY" -noreset -nolisten tcp -config /etc/X11/xorg-dummy.conf \
+  Xorg "$DISPLAY" -noreset -nolisten tcp -config /app/launcher/xorg.conf \
        +extension GLX +extension Composite +extension RANDR >/var/log/xorg.log 2>&1 &
   i=0
   until xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; do
@@ -33,8 +33,10 @@ fi
 # 3. VNC server for the virtual display (localhost only, proxied by server.js).
 if ! pgrep -x x11vnc >/dev/null 2>&1; then
   echo "[launcher] starting x11vnc"
+  # XDAMAGE is on: x11vnc then sends only the tiles that changed, which is what
+  # keeps the stream fluid; -wait/-defer batch updates instead of polling slowly.
   x11vnc -display "$DISPLAY" -forever -shared -nopw -rfbport 5900 -localhost \
-         -noxdamage -repeat -quiet >/var/log/x11vnc.log 2>&1 &
+         -repeat -wait 5 -defer 5 -quiet >/var/log/x11vnc.log 2>&1 &
 fi
 
 # 4. WebSocket bridge: the browser speaks WebSocket, x11vnc speaks plain RFB.
