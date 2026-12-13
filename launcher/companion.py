@@ -4,7 +4,7 @@
 Affiche en direct ce que le réseau perçoit du jeu (l'image 96 × 96 en niveaux
 de gris qu'il reçoit), l'heure lue dans le HUD par `ai.hud` et l'état de la
 tâche d'apprentissage (enregistrement, entraînement, jeu). Le lanceur ouvre
-cette fenêtre avec le jeu et la ferme avec lui.
+cette fenêtre avec le jeu ; elle reste ouverte après sa fermeture.
 
 Hors conteneur (lanceur Windows natif), les modules `ai` peuvent manquer : la
 fenêtre s'ouvre quand même et indique que la vision n'est pas disponible.

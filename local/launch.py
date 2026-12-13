@@ -100,7 +100,7 @@ def main() -> int:
 
     print(f"[lanceur] démarrage du jeu : {GAME}")
     game_process = subprocess.Popen([str(GAME)], cwd=str(ROOT))
-    companion_process = subprocess.Popen(
+    subprocess.Popen(
         [companion_python, str(COMPANION)], cwd=str(ROOT), env=companion_env
     )
 
@@ -115,9 +115,6 @@ def main() -> int:
                 time.sleep(1)
     except KeyboardInterrupt:
         pass
-    finally:
-        if companion_process.poll() is None:
-            companion_process.terminate()
     return 0
 
 

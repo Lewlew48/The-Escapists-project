@@ -59,9 +59,10 @@ py local\launch.py
 ```
 
 Prérequis : Python 3 pour Windows (Tkinter est inclus). Le lanceur utilise
-`TheEscapists.exe` à la racine du dépôt et `launcher/companion.py` ; il ferme
-l'annexe quand vous quittez le jeu. Laissez le jeu en mode fenêtré (option du
-jeu), sinon il occupe tout l'écran et masque l'annexe.
+`TheEscapists.exe` à la racine du dépôt et `launcher/companion.py` ; l'annexe
+reste ouverte quand vous quittez le jeu et peut être fermée séparément.
+Laissez le jeu en mode fenêtré (option du jeu), sinon il occupe tout l'écran et
+masque l'annexe.
 
 ### Sans Base44, en conteneur (Linux, macOS, Windows)
 
