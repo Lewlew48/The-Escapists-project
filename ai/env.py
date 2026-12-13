@@ -22,7 +22,8 @@ class GameEnv:
 
     # -- observation ------------------------------------------------------
     def _observe(self):
-        image = screen.grab_screen()
+        # Fenêtre du jeu seule : c'est l'image montrée par la fenêtre de l'IA.
+        image = screen.grab_game_window()
         frame = screen.to_frame(image)
         self.history.append(frame)
         if len(self.history) > config.FRAME_STACK:

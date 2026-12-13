@@ -48,7 +48,12 @@ def cmd_play(args) -> int:
         return 1
 
     net = model.PolicyNet()
-    model.load(checkpoint, net)
+    try:
+        model.load(checkpoint, net)
+    except RuntimeError:
+        print("Checkpoint d'une ancienne taille d'image : relancez d'abord `ai train`.",
+              flush=True)
+        return 1
     net.eval()
     environment = game_env.GameEnv()
     observation = environment.reset()

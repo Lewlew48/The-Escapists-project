@@ -22,9 +22,11 @@ un conteneur Linux :
 Points importants :
 
 - La fenêtre annexe est l'interface de vision de l'IA : elle capture la fenêtre
-  du jeu toutes les 0,5 s, y affiche l'image 96 × 96 donnée au réseau, l'heure
-  lue dans le HUD (`ai/hud.py`) et l'état de la tâche, interrogé sur
-  `/api/ai/status` (enregistrement, entraînement, jeu).
+  du jeu toutes les 0,5 s, y affiche l'image 192 × 144 en couleur donnée au
+  réseau, l'heure lue dans le HUD (`ai/hud.py`) et l'état de la tâche, interrogé
+  sur `/api/ai/status` (enregistrement, entraînement, jeu). Ses boutons
+  « Lancer l'IA » et « Arrêter l'IA » appellent `/api/ai/play` et
+  `/api/ai/stop`.
 - Le jeu est lancé avec `wine explorer /desktop=Escapists,960x750`, c'est-à-dire
   dans un « bureau virtuel » Wine. Sans lui, Direct3D dessine hors écran et le
   flux VNC reste noir.
@@ -68,9 +70,10 @@ py -m pip install numpy pillow
 Le lanceur utilise `TheEscapists.exe` à la racine du dépôt et
 `launcher/companion.py` ; l'annexe reste ouverte quand vous quittez le jeu et
 peut être fermée séparément. La vision passe par Win32 (`ai/win32.py`) :
-l'annexe capture la fenêtre du jeu, lit le HUD et affiche l'image 96 × 96 reçue
-par le réseau. Sans numpy/Pillow elle s'ouvre quand même et indique la commande
-à lancer.
+l'annexe capture la fenêtre du jeu, lit le HUD et affiche l'image 192 × 144 en
+couleur reçue par le réseau. Sans numpy/Pillow elle s'ouvre quand même et
+indique la commande à lancer. Ses boutons « Lancer l'IA » / « Arrêter l'IA »
+passent par l'API du lanceur web : en natif, utilisez `py -m ai.cli play`.
 
 Le `.bat` ne sert qu'à démarrer le jeu et l'annexe : le jeu ne le lit pas.
 Laissez le jeu en mode fenêtré (option du jeu), sinon il occupe tout l'écran et

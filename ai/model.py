@@ -11,14 +11,15 @@ class PolicyNet(nn.Module):
         super().__init__()
         n_actions = n_actions or config.N_ACTIONS
         hud_dim = hud_dim or config.HUD_DIM
+        channels = config.FRAME_STACK * config.FRAME_CHANNELS
         self.conv = nn.Sequential(
-            nn.Conv2d(config.FRAME_STACK, 32, 8, stride=4), nn.ReLU(),
+            nn.Conv2d(channels, 32, 8, stride=4), nn.ReLU(),
             nn.Conv2d(32, 64, 4, stride=2), nn.ReLU(),
             nn.Conv2d(64, 64, 3, stride=1), nn.ReLU(),
             nn.Flatten(),
         )
         with torch.no_grad():
-            sample = torch.zeros(1, config.FRAME_STACK, config.FRAME_SIZE, config.FRAME_SIZE)
+            sample = torch.zeros(1, channels, config.FRAME_HEIGHT, config.FRAME_WIDTH)
             flat = self.conv(sample).shape[1]
         self.encoder = nn.Sequential(nn.Linear(flat + hud_dim, hidden), nn.ReLU())
         self.lstm = nn.LSTM(hidden, hidden)

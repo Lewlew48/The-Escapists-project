@@ -32,14 +32,22 @@ class PPO:
         """Reprend le dernier checkpoint, ou démarre depuis l'imitation."""
         checkpoint = config.CKPT_DIR / "ppo.pt"
         if checkpoint.is_file():
-            extra = model.load(checkpoint, self.net)
-            if extra.get("optimizer"):
-                self.optimizer.load_state_dict(extra["optimizer"])
-            return True
+            try:
+                extra = model.load(checkpoint, self.net)
+            except RuntimeError:
+                print("[ppo] checkpoint d'une ancienne taille d'image ignoré", flush=True)
+            else:
+                if extra.get("optimizer"):
+                    self.optimizer.load_state_dict(extra["optimizer"])
+                return True
         imitation = config.CKPT_DIR / "bc.pt"
         if imitation.is_file():
-            model.load(imitation, self.net)
-            print("[ppo] départ depuis l'imitation (bc.pt)", flush=True)
+            try:
+                model.load(imitation, self.net)
+            except RuntimeError:
+                print("[ppo] bc.pt d'une ancienne taille d'image ignoré", flush=True)
+            else:
+                print("[ppo] départ depuis l'imitation (bc.pt)", flush=True)
         return False
 
     # -- collecte ---------------------------------------------------------

@@ -151,7 +151,7 @@ class Recorder:
         self.watcher = InputWatcher()
 
     def capture_once(self, since: float):
-        image = screen.grab_screen()
+        image = screen.grab_game_window()
         self.frames.append(screen.to_frame(image))
         action = self.watcher.pop_since(since)
         if action is None:
