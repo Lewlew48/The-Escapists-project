@@ -31,6 +31,14 @@ def main() -> int:
     if os.name != "nt":
         print("Ce lanceur natif est pour Windows (le jeu est un exécutable Windows).")
         return 1
+    # Coordonnées en pixels physiques : l'annexe se place comme le jeu.
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
     if not GAME.is_file():
         print(f"Jeu introuvable : {GAME}")
         return 1
@@ -98,8 +106,19 @@ def main() -> int:
     pythonw = pathlib.Path(sys.executable).with_name("pythonw.exe")
     companion_python = str(pythonw) if pythonw.is_file() else sys.executable
 
+    deps = subprocess.run(
+        [sys.executable, "-c", "import numpy, PIL"], capture_output=True
+    )
+    if deps.returncode != 0:
+        print("[lanceur] numpy et Pillow manquent : la vision de l'IA restera vide.")
+        print("[lanceur] installez-les une fois avec :  py -m pip install numpy pillow")
+
     print(f"[lanceur] démarrage du jeu : {GAME}")
-    game_process = subprocess.Popen([str(GAME)], cwd=str(ROOT))
+    try:
+        game_process = subprocess.Popen([str(GAME)], cwd=str(ROOT))
+    except OSError as err:
+        print(f"[lanceur] impossible de démarrer le jeu : {err}")
+        return 1
     subprocess.Popen(
         [companion_python, str(COMPANION)], cwd=str(ROOT), env=companion_env
     )

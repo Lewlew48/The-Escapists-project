@@ -8,6 +8,7 @@ Deux sources de commandes :
 
 import ctypes
 import json
+import os
 import subprocess
 import threading
 import time
@@ -61,7 +62,7 @@ def _keycodes(display: str) -> dict:
 
 
 class InputWatcher(threading.Thread):
-    """Lit les touches pressées sur l'écran virtuel (xinput test-xi2)."""
+    """Lit les touches pressées (xinput test-xi2 sous X11, Win32 sous Windows)."""
 
     def __init__(self, display: str = None):
         super().__init__(daemon=True)
@@ -72,9 +73,30 @@ class InputWatcher(threading.Thread):
         self.process = None
         self.available = False
         self.seen = False
-        self.codes = _keycodes(self.display)
+        self.codes = {} if os.name == "nt" else _keycodes(self.display)
+
+    def _run_windows(self):
+        from . import win32
+
+        self.available = True
+        pressed = set()
+        while not self.stop_event.is_set():
+            for name, action in KEY_ACTIONS.items():
+                down = win32.key_pressed(name)
+                if down and name not in pressed:
+                    pressed.add(name)
+                    with self.lock:
+                        self.events.append((time.time(), action))
+                        self.seen = True
+                elif not down:
+                    pressed.discard(name)
+            self.stop_event.wait(1.0 / 60)
+        self.available = False
 
     def run(self):
+        if os.name == "nt":
+            self._run_windows()
+            return
         try:
             self.process = subprocess.Popen(
                 ["xinput", "test-xi2", "--root"],

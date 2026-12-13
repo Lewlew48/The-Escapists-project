@@ -6,10 +6,12 @@ de gris qu'il reçoit), l'heure lue dans le HUD par `ai.hud` et l'état de la
 tâche d'apprentissage (enregistrement, entraînement, jeu). Le lanceur ouvre
 cette fenêtre avec le jeu ; elle reste ouverte après sa fermeture.
 
-Hors conteneur (lanceur Windows natif), les modules `ai` peuvent manquer : la
-fenêtre s'ouvre quand même et indique que la vision n'est pas disponible.
+Sous Windows (lanceur natif), la capture et les touches passent par Win32
+(`ai/win32.py`). Si numpy ou Pillow manquent, la fenêtre s'ouvre quand même et
+indique comment les installer.
 """
 
+import ctypes
 import io
 import json
 import os
@@ -49,7 +51,11 @@ try:
     from ai import screen
     from ai.control import game_window
     from ai.hud import HudReader
-except Exception as err:          # hors conteneur : numpy / Pillow absents
+except ModuleNotFoundError as err:   # Python sans numpy / Pillow
+    Image = screen = game_window = HudReader = None
+    VISION_ERROR = (f"Vision indisponible : {err.name} manque.\n"
+                    "py -m pip install numpy pillow")
+except Exception as err:          # hors conteneur : modules ai indisponibles
     Image = screen = game_window = HudReader = None
     VISION_ERROR = f"Vision indisponible ({type(err).__name__})"
 else:
@@ -109,9 +115,22 @@ class VisionFeed(threading.Thread):
             with urllib.request.urlopen(STATUS_URL, timeout=1.5) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except Exception:
-            payload = {}
+            payload = self._local_status()
         with self.lock:
             self.status = payload
+
+    @staticmethod
+    def _local_status():
+        """Sans lanceur web : état laissé par `ai train` / `ai play`."""
+        if screen is None:
+            return {}
+        try:
+            from ai import config
+
+            state = json.loads(config.STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        return {"state": state}
 
 
 class Companion:
@@ -229,7 +248,7 @@ class Companion:
 
         tk.Label(
             body,
-            text="Commandes : dans le lanceur web.",
+            text="Commandes : lanceur web ou py -m ai.cli",
             bg=BACKGROUND,
             fg=MUTED,
             font=("DejaVu Sans", 8),
@@ -286,6 +305,15 @@ class Companion:
 
 
 def main() -> None:
+    if os.name == "nt":
+        # Avant la création de la fenêtre : mêmes pixels que le jeu.
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
     root = tk.Tk()
     root.title("Annexe")
     root.geometry(f"{WIDTH}x{HEIGHT}+{X}+{Y}")
