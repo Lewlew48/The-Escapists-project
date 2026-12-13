@@ -63,6 +63,19 @@ PARAM_TYPES = {
 COMPARISONS = {0: "==", 1: "!=", 2: "<=", 3: "<", 4: ">=", 5: ">"}
 
 
+def type_name(object_type, extensions=None):
+    """Nom lisible d'un type d'objet.
+
+    ``extensions`` est l'index ``{handle: nom}`` de la liste ``0x2234`` ; il
+    permet de nommer les types ``32 + handle`` (``nvar.mfx``, ``AdvDir.mfx``).
+    """
+    if object_type >= 32:
+        if extensions and object_type - 32 in extensions:
+            return extensions[object_type - 32]
+        return "Extension %d" % (object_type - 32)
+    return OBJECT_TYPES.get(object_type, str(object_type))
+
+
 # --- structures -----------------------------------------------------------
 
 class Image(object):
@@ -155,18 +168,25 @@ class Sound(object):
 
 
 class ObjectInfo(object):
-    """Un type d'objet de la banque 0x2229 (frame items)."""
+    """Un type d'objet de la banque 0x2229 (frame items).
 
-    __slots__ = ("handle", "type", "name")
+    Les types negatifs a 9 sont les objets internes de MMF2 ; a partir de 32
+    c'est une extension : ``type = 32 + handle`` dans la liste ``0x2234``.
+    """
 
-    def __init__(self, handle, object_type, name):
+    __slots__ = ("handle", "type", "name", "extension")
+
+    def __init__(self, handle, object_type, name, extension=None):
         self.handle = handle
         self.type = object_type
         self.name = name
+        self.extension = extension
 
     @property
     def type_name(self):
-        return OBJECT_TYPES.get(self.type, str(self.type))
+        if self.extension:
+            return self.extension
+        return type_name(self.type)
 
 
 class Instance(object):
@@ -218,6 +238,12 @@ def _utf16(data, offset=0, limit=None):
     while end + 1 < limit and (data[end] or data[end + 1]):
         end += 2
     return data[offset:end].decode("utf-16-le", "replace")
+
+
+def _utf16_at(data, offset):
+    """Lit une chaine UTF-16LE terminee par NUL ; rend ``(texte, fin)``."""
+    text = _utf16(data, offset)
+    return text, offset + (len(text) + 1) * 2
 
 
 # --- banques --------------------------------------------------------------
@@ -277,12 +303,41 @@ def sound_bank(exe):
     return sounds
 
 
+def extension_list(exe):
+    """Retourne la liste des extensions (chunk 0x2234).
+
+    Chaque entree fait ``i16 taille, i16 handle, i32 magic, i32 version_ls,
+    i32 version_ms``, puis le nom et le sous-type en UTF-16LE termines par
+    NUL ; la taille permet de sauter les octets de remplissage.
+    """
+    data = exe.data(0x2234)
+    if data is None:
+        return []
+    count = struct.unpack_from("<H", data, 0)[0]
+    pos = 4
+    extensions = []
+    for _ in range(count):
+        start = pos
+        size, handle = struct.unpack_from("<hh", data, pos)
+        pos += 4
+        magic, version_ls, version_ms = struct.unpack_from("<iii", data, pos)
+        pos += 12
+        name, pos = _utf16_at(data, pos)
+        subtype, pos = _utf16_at(data, pos)
+        extensions.append({"handle": handle, "name": name, "subtype": subtype,
+                           "magic": magic, "version_ls": version_ls,
+                           "version_ms": version_ms})
+        pos = start + abs(size)
+    return extensions
+
+
 def object_bank(exe):
     """Retourne ``{handle: ObjectInfo}`` pour les objets de l'executable."""
     data = exe.data(0x2229)
     if data is None:
         return {}
     count = struct.unpack_from("<I", data, 0)[0]
+    extensions = {ext["handle"]: ext["name"] for ext in extension_list(exe)}
     pos = 4
     objects = {}
     for _ in range(count):
@@ -302,7 +357,10 @@ def object_bank(exe):
             elif chunk_id == 0x4445:
                 name = _utf16(decoded)
         if handle is not None:
-            objects[handle] = ObjectInfo(handle, object_type, name)
+            extension = (extensions.get(object_type - 32)
+                         if object_type is not None and object_type >= 32
+                         else None)
+            objects[handle] = ObjectInfo(handle, object_type, name, extension)
     return objects
 
 
@@ -464,7 +522,7 @@ def _parameter(data, pos):
     return result, end
 
 
-def _event_item(data, pos, with_identifier, objects):
+def _event_item(data, pos, with_identifier, objects, extensions=None):
     start = pos
     size, object_type, number, info, info_list = struct.unpack_from(
         "<HhhHh", data, pos)
@@ -485,7 +543,7 @@ def _event_item(data, pos, with_identifier, objects):
 
     item = {
         "object_type": object_type,
-        "object_type_name": OBJECT_TYPES.get(object_type, str(object_type)),
+        "object_type_name": type_name(object_type, extensions),
         "number": number,
         "object_info": info,
         "object_info_list": info_list,
@@ -514,12 +572,13 @@ def _resolve_parameter(parameter, objects):
     return parameter
 
 
-def parse_events(data, objects=None):
+def parse_events(data, objects=None, extensions=None):
     """Decode un chunk d'evenements (0x333d ou 0x222a).
 
     Retourne ``{"header": {...}, "groups": [...]}``. Les identifiants de
     conditions et d'actions (``number``) sont ceux du runtime : leur nom
-    depend de l'objet et n'est pas fourni par le binaire.
+    depend de l'objet et n'est pas fourni par le binaire. ``extensions``
+    (``{handle: nom}``) nomme les types d'extension dans ``object_type_name``.
     """
     header = {}
     groups = []
@@ -560,7 +619,8 @@ def parse_events(data, objects=None):
                 conds = []
                 acts = []
                 for index in range(conditions + actions):
-                    item, pos = _event_item(data, pos, index < conditions, objects)
+                    item, pos = _event_item(data, pos, index < conditions,
+                                            objects, extensions)
                     (conds if index < conditions else acts).append(item)
                 groups.append({
                     "offset": start,

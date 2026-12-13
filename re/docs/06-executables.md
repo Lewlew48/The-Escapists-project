@@ -46,15 +46,18 @@ necessaires a la lecture des donnees.
 ## `Data/val.dat` — protection d'integrite
 
 Fichier UTF-16LE en lecture seule logique, precede de
-`DO NOT REMOVE OR CHANGE THIS FILE`. Il contient 7 cles (`e`, `f`, `g`, `s`,
-`r`, `p`, `i`) et 21 empreintes hexadecimales de 32 caracteres, reparties par
-trois par cle, et s'annonce lui-meme comme obligatoire (« DO NOT REMOVE OR
-CHANGE THIS FILE »).
+`DO NOT REMOVE OR CHANGE THIS FILE`. Il contient 7 cles (`e`, `f`, `g`, `i`,
+`p`, `r`, `s`) — une par langue — et 21 empreintes hexadecimales de 32
+caracteres, trois par langue, qui couvrent `data_<lang>.dat`,
+`items_<lang>.dat` et `speech_<lang>.dat` (voir `04-donnees-texte.md`).
 
-Ce qui a ete teste sans resultat : MD5, SHA-1 et SHA-256 de chaque fichier du
-depot, ainsi que des cartes et atlas **dechiffres**. Les empreintes ne
-correspondent a aucun de ces condensats ; l'algorithme (ou la donnee hachee)
-reste inconnu.
+Les frames `load` et `game` comparent ces valeurs au contenu des fichiers via
+une expression de `parser.mfx` et affichent « missing or corrupted » en cas
+d'ecart. Ce qui a ete teste sans resultat : MD5, SHA-1 et SHA-256 de chaque
+fichier du depot (brut ou normalise : fins de ligne, espaces de fin, BOM,
+UTF-16), ainsi que des cartes et atlas **dechiffres**. Le condensat exact
+reste inconnu : il est calcule par l'extension, qui n'est pas livree avec le
+jeu.
 
 ## Contenu de l'application compilee
 
@@ -72,5 +75,5 @@ sans desassembler le binaire.
   la table est dans le runtime, pas dans l'executable.
 * Aucune falsification de `val.dat` ni du couple `steam_api.dll` /
   `3DMGAME.ini`.
-* Le role exact des cles `e`/`f`/`g`/`s`/`r`/`p`/`i` de `val.dat` n'est pas
-  identifie.
+* Le condensat utilise pour les empreintes de `val.dat` (structure et usage
+  connus, calcul non reproductible hors du jeu).

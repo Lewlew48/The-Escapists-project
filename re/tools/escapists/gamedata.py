@@ -71,7 +71,27 @@ def load_val(game_root) -> dict:
 
     Le fichier est protege en lecture seule par le jeu ; les cles (``e``, ``f``,
     ``g``, ``s``, ``r``, ``p``, ``i``) contiennent trois empreintes de 32
-    caracteres hexadecimales separees par ``_``. Leur algorithme n'est pas
-    identifie (voir ``re/docs/06-executables.md``).
+    caracteres hexadecimales separees par ``_``. Voir :func:`load_val_entries`
+    pour la correspondance avec les fichiers.
     """
     return dict(load_ini("%s/Data/val.dat" % game_root).section("Val") or {})
+
+
+#: Chaque cle de ``[Val]`` est une langue : les trois empreintes couvrent
+#: ``data_<lang>.dat``, ``items_<lang>.dat`` et ``speech_<lang>.dat``. Les
+#: frames « load » et « game » comparent ces valeurs au contenu des fichiers
+#: (voir ``re/docs/04-donnees-texte.md``).
+VAL_LANGS = {"e": "eng", "f": "fre", "g": "ger", "i": "ita",
+             "p": "pol", "r": "rus", "s": "spa"}
+VAL_KINDS = ("data", "items", "speech")
+
+
+def load_val_entries(game_root) -> dict:
+    """``{langue: {"data": empreinte, "items": ..., "speech": ...}}``."""
+    entries = {}
+    for key, value in load_val(game_root).items():
+        lang = VAL_LANGS.get(key)
+        if lang is None:
+            continue
+        entries[lang] = dict(zip(VAL_KINDS, value.split("_")))
+    return entries

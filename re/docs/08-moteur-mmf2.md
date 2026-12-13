@@ -54,6 +54,7 @@ identifiants sont ceux de CTFAK ; les principaux :
 | --- | --- |
 | `0` | charge utile brute |
 | `1` | zlib : `taille decompressee (u32)`, `taille compressee (u32)`, flux |
+| `2` | LZX : uniquement le chunk `Protection` (`0x2242`), non decode |
 | `3` | transformee Anaconda (voir section 2) |
 
 Les chunks de premier niveau sont en clair ou zlib ; seuls les variables
@@ -133,6 +134,12 @@ executables : `taille_pixels` correspond exactement, sans exception. Attention,
 CTFAK complete les rangees couleur a 4 octets, ce qui decale les images de
 largeur paire non multiple de 4 : ici la completion est bien *paire*.
 
+L'ordre **BGR** a ete confirme en comparant les images 16x16 de la banque aux
+tuiles des atlas `Data/images/tiles_*.gif` (dechiffres) : 8 images sont
+identiques **a l'octet pres** aux tuiles de `tiles_TOL.gif` et `tiles_BC.gif`,
+et aucune ne le devient apres echange des canaux R et B. C'est une preuve
+directe, les atlas etant par ailleurs connus (lus par le jeu et par l'editeur).
+
 Extraction : 3 962 PNG, 5 637 869 pixels, environ 1 seconde.
 
 ## 4. Banque de sons (`0x6668`)
@@ -179,6 +186,28 @@ MMF2 :
 | -1 | System | 8 | Rtf |
 | 0 | QuickBackdrop | 9 | SubApplication |
 | 1 | Backdrop | 32 | Extension |
+
+### Extensions (`0x2234`)
+
+A partir de 32, le type n'est pas une constante MMF2 : c'est
+**`32 + handle`** dans la liste des extensions. Cette liste (35 entrees dans
+le jeu) a la forme :
+
+```
+u16 nombre, u16 prechargees
+par extension :
+  i16 taille (permet de sauter le remplissage)
+  i16 handle
+  i32 magic, i32 version_ls, i32 version_ms
+  nom UTF-16LE termine par NUL     ("AdvDir.mfx", "Steamworks.mfx"...)
+  sous-type UTF-16LE termine par NUL
+```
+
+Exemple : `AdvDir.mfx` a le handle 1, donc les objets « Advanced Direction
+Object » portent le type 33. Les 35 extensions du jeu incluent notamment
+`Steamworks.mfx`, `KcArray.mfx`, `INI++15.mfx`, `fontembed.mfx` et
+`MMKPathPlanner.mfx` ; `escapists.mmf2.extension_list` les expose et
+`ObjectInfo.type_name` renvoie le nom du fichier `.mfx`.
 
 ## 6. Frames (`0x3333`)
 
@@ -258,6 +287,11 @@ parametres...
 (par exemple `Game -1`, `Active 61`). Les noms de ces identifiants ne sont pas
 dans le binaire : il faudrait la table du runtime ou du `.mfa`.
 
+Le **type d'objet** suit les memes regles que la banque d'objets : au-dela de
+32 c'est une extension, nommee via la liste `0x2234` quand
+`parse_events(..., extensions)` la recoit (`object_type_name` vaut alors
+`nvar.mfx`, `Steamworks.mfx`...).
+
 ### Parametre
 
 ```
@@ -310,7 +344,9 @@ alors Active 2  Mouse  == <expression>
 ## 8. Ce qui n'est pas decode
 
 * **Noms des conditions et actions** : seuls les numeros sont connus ; la
-  correspondance depend du runtime ou du `.mfa` (absent du depot).
+  correspondance depend du runtime ou du `.mfa` (absent du depot). Les noms
+  des extensions, eux, sont bien dans le binaire (section 5).
+* **Chunk `Protection`** (`0x2242`, LZX) : present mais non decompresse.
 * **Mouvements et animations** des objets (`Object Common`, `Object Shapes`),
   non necessaires pour extraire les ressources.
 * **Shaders et effets de couches** (`0x2243`, `0x3345`), lus en tant que

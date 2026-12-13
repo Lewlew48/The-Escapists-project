@@ -28,6 +28,13 @@ python -m escapists render tutorial --zones   # ecrit tutorial.png
 python -m escapists map alca --json | head -50
 python -m escapists exe info
 python -m escapists exe dump --out extrait   # images, sons, frames, evenements
+python -m escapists exe extensions           # 35 extensions utilisees
+```
+
+Tests (bibliotheque standard seule) :
+
+```bash
+python -m unittest discover -s re/tests -v
 ```
 
 ## Documentation
@@ -53,13 +60,15 @@ uniquement pour le rendu PNG) :
 * lecteur des fichiers de donnees et des 7 langues ;
 * rendu PNG d'une carte (sol + tuiles + zones) ;
 * lecteur d'executable MMF2 : conteneur PAMU, chunks, Anaconda, banques
-  d'images, de sons et d'objets, frames, instances et evenements ;
+  d'images, de sons et d'objets, liste des extensions, frames, instances et
+  evenements ;
 * extraction PNG/WAV/OGG/JSON sans dependance (hors Pillow pour les cartes) ;
 * ligne de commande `python -m escapists`.
 
 ## Ce qui reste ouvert
 
-* L'algorithme des empreintes de `Data/val.dat`.
+* Le condensat exact des empreintes de `Data/val.dat` (la correspondance
+  langue / fichier et la verification en jeu sont documentees).
 * Le sens exact de `MapHash` / `Version` dans `[Info]`.
 * Les noms des conditions et actions MMF2 : seuls les numeros sont connus
   (la table est dans le runtime, pas dans le binaire).

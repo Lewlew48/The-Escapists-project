@@ -81,7 +81,9 @@ def _slug(text):
 
 def _events_json(executable, frame):
     objects = mmf2.object_bank(executable)
-    data = mmf2.parse_events(frame.events, objects)
+    extensions = {ext["handle"]: ext["name"]
+                  for ext in mmf2.extension_list(executable)}
+    data = mmf2.parse_events(frame.events, objects, extensions)
     data["frame"] = {"index": frame.index, "name": frame.name}
     return data
 
@@ -170,6 +172,19 @@ def cmd_objects(args):
         print("%4d  %s" % (object_id, registry[object_id]["name"]))
 
 
+def cmd_val(args):
+    entries = gamedata.load_val_entries(args.game_root)
+    if args.json:
+        print(json.dumps(entries, indent=2, ensure_ascii=False))
+        return
+    print("%-5s %-34s %-34s %s" % ("langue", "data", "items", "speech"))
+    for lang in gamedata.LANGS:
+        entry = entries.get(lang, {})
+        print("%-5s %-34s %-34s %s"
+              % (lang, entry.get("data", "-"), entry.get("items", "-"),
+                 entry.get("speech", "-")))
+
+
 # --- executable MMF2 ------------------------------------------------------
 
 def cmd_exe_info(args):
@@ -237,6 +252,17 @@ def cmd_exe_objects(args):
     print("%6s %-14s %s" % ("handle", "type", "nom"))
     for row in rows:
         print("%6d %-14s %s" % (row["handle"], row["type_name"], row["name"]))
+
+
+def cmd_exe_extensions(args):
+    executable = _open_exe(args)
+    rows = mmf2.extension_list(executable)
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return
+    print("%6s %-28s %s" % ("handle", "fichier", "sous-type"))
+    for row in rows:
+        print("%6d %-28s %s" % (row["handle"], row["name"], row["subtype"]))
 
 
 def cmd_exe_frames(args):
@@ -430,6 +456,10 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_objects)
 
+    p = sub.add_parser("val", help="empreintes de Data/val.dat par langue")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_val)
+
     p = sub.add_parser("exe", help="contenu d'un executable Multimedia Fusion 2")
     p.add_argument("--exe", default=DEFAULT_EXE,
                    help="executable analyse (defaut : %s)" % DEFAULT_EXE)
@@ -451,6 +481,8 @@ def build_parser():
     q.add_argument("--out", required=True)
 
     add_exe("objects", cmd_exe_objects, "liste les objets (frame items)")
+
+    add_exe("extensions", cmd_exe_extensions, "liste les extensions utilisees")
 
     add_exe("frames", cmd_exe_frames, "liste les frames")
 

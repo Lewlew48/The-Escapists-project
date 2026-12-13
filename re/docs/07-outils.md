@@ -24,11 +24,13 @@ python -m escapists texts fre --json
 python -m escapists items fre --json
 python -m escapists speech eng --json
 python -m escapists objects                       # registre des 103 objets
+python -m escapists val                           # empreintes de val.dat par langue
 
 python -m escapists exe info                      # metadonnees + chunks de l'exe
 python -m escapists exe images --out images       # 3 962 PNG
 python -m escapists exe sounds --out sons         # 25 WAV + 1 OGG
 python -m escapists exe objects                   # 774 objets (frame items)
+python -m escapists exe extensions                # 35 extensions (.mfx)
 python -m escapists exe frames                    # 12 frames, tailles, groupes
 python -m escapists exe events game --limit 10    # conditions/actions de « game »
 python -m escapists exe events title_screen --out titre.json
@@ -49,7 +51,7 @@ installation du jeu.
 | `escapists.crypto` | cle `mothking`, dechiffrement/chiffrement de fichiers |
 | `escapists.inifile` | dialecte INI du jeu, detection d'encodage |
 | `escapists.maps` | `GameMap` : info, jobs, zones, perimetre, objets, couches |
-| `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` |
+| `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` (par langue) |
 | `escapists.objects` | registre `re/data/objects.json` |
 | `escapists.render` | rendu PNG d'une carte (sol + tuiles + zones) |
 | `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
@@ -57,6 +59,34 @@ installation du jeu.
 | `escapists.mmf2` | images, sons, objets, frames, instances, evenements |
 | `escapists.png` | ecriture PNG RGBA minimale (sans Pillow) |
 | `escapists.cli` | sous-commandes `python -m escapists` |
+
+## Tests
+
+```bash
+python -m unittest discover -s re/tests -v
+```
+
+La suite (45 tests, environ 7 secondes) ne demande que la bibliotheque
+standard et les fichiers du depot ; le seul test qui utilise Pillow compare
+les images extraites aux atlas GIF et est ignore quand elle manque. Elle
+verifie :
+
+* Blowfish : aller-retour octet pres sur une carte, remplissage, detection des
+  atlas chiffres ;
+* fichiers INI : restitution a l'identique, detection UTF-16LE ;
+* cartes : les 18 cartes se chargent, tailles et couches coherentes, zones,
+  `[Perim]` des DLC, sauvegarde identique a l'original ;
+* donnees texte : 7 langues, 279 objets, sections de `data_*` et `speech_*`,
+  empreintes de `val.dat` (format et correspondance langue / fichier) ;
+* registre : 103 objets, correspondance nom/identifiant dans les deux sens ;
+* executable : metadonnees, 43 chunks et leurs 4 modes, les 3 binaires ;
+* images : 3 962 images en mode 4, conversion RGBA, masque de transparence,
+  plan alpha, et ordre BGR confirme contre l'atlas `tiles_TOL.gif` ;
+* sons : 26 fichiers WAV/OGG valides ;
+* extensions : 35 entrees et correspondance `type = 32 + handle` ;
+* frames : 12 frames, 8 278 groupes, terminateur `<<ER` et longueurs ;
+* Anaconda : compaction des metadonnees et derivation de la cle ;
+* PNG et ligne de commande (sortie JSON).
 
 ## Exemple
 
@@ -92,6 +122,8 @@ Les commandes ci-dessus ont ete passees sur les fichiers du depot :
   43 chunks s'affichent ;
 * `exe images` : 3 962 PNG pour `TheEscapists_eur.exe`, 254 pour l'editeur,
   17 pour le lanceur ; les sprites se lisent correctement (voir doc 08) ;
+  l'ordre BGR a ete confirme en retrouvant 8 tuiles identiques a l'octet pres
+  dans les atlas `tiles_TOL.gif` et `tiles_BC.gif` ;
 * `exe sounds` : 25 WAV valides (`wave`) et 1 OGG (`OggS`) ;
 * `exe frames` / `exe events` : les 12 frames du jeu totalisent 8 278 groupes,
   1 023 pour l'editeur ; chaque chunk se termine exactement sur `<<ER` ;

@@ -87,12 +87,25 @@ CustomSpeechFile=
 e=5c918ec6…_e0065185…_c3a29199…
 ```
 
-7 cles (`e`, `f`, `g`, `s`, `r`, `p`, `i`), chacune avec trois empreintes de 32
-caracteres hexadecimaux separees par `_`. Le fichier est precede de
-`DO NOT REMOVE OR CHANGE THIS FILE` et le jeu refuse de demarrer si le contenu
-ne correspond plus. L'algorithme exact n'a pas ete identifie : aucune des 21
-empreintes ne correspond au MD5, SHA-1 ou SHA-256 d'un fichier du jeu, ni de la
-version dechiffree des cartes et des atlas (teste sur l'ensemble du depot).
+7 cles (`e`, `f`, `g`, `i`, `p`, `r`, `s`), une par langue : `e`ng, `f`re,
+`g`er, `i`ta, `p`ol, `r`us, `s`pa. Les trois empreintes de 32 caracteres
+hexadecimaux, separees par `_`, couvrent dans l'ordre `data_<lang>.dat`,
+`items_<lang>.dat` et `speech_<lang>.dat`.
+
+Le fichier est precede de `DO NOT REMOVE OR CHANGE THIS FILE`. Les frames
+`load` et `game` le lisent avec `kcini.mfx`, decoupent chaque valeur sur `_`
+dans des variables `HASH_<cle>_DATA`, `HASH_<cle>_ITEMS` et
+`HASH_<cle>_SPEECH`, puis comparent ces valeurs au contenu des fichiers
+(instances `data`, `items` et `speech` de `parser.mfx`) : au moindre ecart le
+jeu affiche « missing or corrupted » et refuse de continuer.
+
+Le calcul des empreintes n'est pas reproductible hors du jeu : aucune des 21
+valeurs ne correspond au MD5, SHA-1 ou SHA-256 du fichier brut, de sa version
+texte normalisee (fins de ligne, espaces de fin, BOM, encodage UTF-16), ni d'un
+fichier dechiffre du depot. La comparaison passe par une expression de
+`parser.mfx`, extension non livree avec le jeu, qui calcule l'empreinte sur le
+contenu tel qu'elle le lit. `escapists.gamedata.load_val_entries` expose la
+correspondance langue / fichier, et `python -m escapists val` l'affiche.
 
 ## Outils
 

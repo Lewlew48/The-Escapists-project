@@ -12,6 +12,7 @@ magic ``wwww`` puis un conteneur ``PAMU`` :
 
 * ``0`` : charge utile brute ;
 * ``1`` : zlib, prefixee par ``taille decompressee (u32) + taille compressee (u32)`` ;
+* ``2`` : LZX (seul le chunk ``Protection`` l'utilise, non decode ici) ;
 * ``3`` : transformee Anaconda (voir :mod:`escapists.anaconda`).
 
 Les chunks de premier niveau sont en clair ou zlib ; les frames, elles,
@@ -222,8 +223,9 @@ class Executable(object):
             return zlib.decompress(chunk.payload[8:8 + compressed])
         if chunk.flags == 3:
             return anaconda.decode(chunk.payload, chunk.id, self.build, self.key)
-        raise ValueError("compression inconnue (flags %d, chunk 0x%04x)"
-                         % (chunk.flags, chunk.id))
+        mode = {2: "LZX"}.get(chunk.flags, "inconnu")
+        raise ValueError("compression %s non geree (flags %d, chunk 0x%04x)"
+                         % (mode, chunk.flags, chunk.id))
 
     def data(self, chunk_id):
         chunk = self.chunk(chunk_id)
