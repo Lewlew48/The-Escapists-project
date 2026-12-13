@@ -15,7 +15,11 @@ STATE_FILE = DATA_DIR / "state.json"
 DISPLAY = os.environ.get("DISPLAY", ":99")
 GAME_TITLE = os.environ.get("GAME_WINDOW_TITLE", "The Escapists")
 
-FRAME_SIZE = 96
+# Image d'entrée du réseau : 192 × 144 en couleur (le jeu est en 960 × 720),
+# soit un pixel réseau pour 5 × 5 pixels du jeu — tout reste lisible.
+FRAME_WIDTH = 192
+FRAME_HEIGHT = 144
+FRAME_CHANNELS = 3
 FRAME_STACK = 4
 FPS = 6
 HUD_DIM = 12

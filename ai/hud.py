@@ -154,6 +154,7 @@ class HudReader:
     # -- vecteur d'état ---------------------------------------------------
     def read(self, image: Image.Image) -> np.ndarray:
         """Vecteur HUD_DIM : heure normalisée, minute, puis placeholders."""
+        image = image.convert("L")       # la reconnaissance lit des niveaux de gris
         vector = np.zeros(config.HUD_DIM, dtype=np.float32)
         clock = self.read_clock(image)
         self.last = {"clock": clock}

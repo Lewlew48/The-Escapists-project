@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fenêtre annexe : la vision de l'IA, ouverte à côté du jeu.
 
-Affiche en direct ce que le réseau perçoit du jeu (l'image 96 × 96 en niveaux
-de gris qu'il reçoit), l'heure lue dans le HUD par `ai.hud` et l'état de la
-tâche d'apprentissage (enregistrement, entraînement, jeu). Le lanceur ouvre
-cette fenêtre avec le jeu ; elle reste ouverte après sa fermeture.
+Affiche en direct ce que le réseau perçoit du jeu (l'image 192 × 144 en couleur
+qu'il reçoit), l'heure lue dans le HUD par `ai.hud` et l'état de la tâche
+d'apprentissage (enregistrement, entraînement, jeu). Ses boutons « Lancer
+l'IA » / « Arrêter l'IA » pilotent la tâche par l'API du lanceur. Le lanceur
+ouvre cette fenêtre avec le jeu ; elle reste ouverte après sa fermeture.
 
 Sous Windows (lanceur natif), la capture et les touches passent par Win32
 (`ai/win32.py`). Si numpy ou Pillow manquent, la fenêtre s'ouvre quand même et
@@ -37,6 +38,8 @@ SURFACE = "#1f2226"
 INK = "#e8eaed"
 MUTED = "#8b929c"
 ACCENT = "#4ade80"
+DANGER = "#ff8b8b"
+DANGER_BG = "#3a2226"
 
 TASK_LABELS = {"record": "enregistrement", "train": "entraînement", "play": "l'IA joue"}
 STATE_LABELS = {"imitation": "imitation", "entrainement": "entraînement", "termine": "terminé"}
@@ -48,18 +51,23 @@ if ROOT not in sys.path:
 try:
     from PIL import Image
 
-    from ai import screen
+    from ai import config, screen
     from ai.control import game_window
     from ai.hud import HudReader
 except ModuleNotFoundError as err:   # Python sans numpy / Pillow
-    Image = screen = game_window = HudReader = None
+    Image = config = screen = game_window = HudReader = None
     VISION_ERROR = (f"Vision indisponible : {err.name} manque.\n"
                     "py -m pip install numpy pillow")
 except Exception as err:          # hors conteneur : modules ai indisponibles
-    Image = screen = game_window = HudReader = None
+    Image = config = screen = game_window = HudReader = None
     VISION_ERROR = f"Vision indisponible ({type(err).__name__})"
 else:
     VISION_ERROR = None
+
+# Aperçu agrandi à la largeur de la fenêtre (1,5 × l'image du réseau).
+CANVAS_WIDTH = WIDTH - 32
+CANVAS_HEIGHT = round(
+    CANVAS_WIDTH * getattr(config, "FRAME_HEIGHT", 144) / getattr(config, "FRAME_WIDTH", 192))
 
 
 def clock_text(minutes) -> str:
@@ -170,31 +178,73 @@ class Companion:
 
         self.canvas = tk.Canvas(
             body,
-            width=192,
-            height=192,
+            width=CANVAS_WIDTH,
+            height=CANVAS_HEIGHT,
             bg="#0d0f12",
             highlightthickness=1,
             highlightbackground="#2a2f36",
         )
         self.canvas.pack()
-        self.image_item = self.canvas.create_image(96, 96, anchor="center")
+        self.image_item = self.canvas.create_image(
+            CANVAS_WIDTH // 2, CANVAS_HEIGHT // 2, anchor="center")
         self.text_item = self.canvas.create_text(
-            96,
-            96,
+            CANVAS_WIDTH // 2,
+            CANVAS_HEIGHT // 2,
             text="En attente du jeu…",
             fill=MUTED,
-            width=170,
+            width=CANVAS_WIDTH - 24,
             justify="center",
             font=("DejaVu Sans", 9),
         )
 
+        frame_width = getattr(config, "FRAME_WIDTH", 192)
+        frame_height = getattr(config, "FRAME_HEIGHT", 144)
         tk.Label(
             body,
-            text="Image donnée au réseau · 96 × 96",
+            text=f"Image donnée au réseau · {frame_width} × {frame_height} · couleur",
             bg=BACKGROUND,
             fg=MUTED,
             font=("DejaVu Sans", 8),
-        ).pack(pady=(6, 12))
+        ).pack(pady=(6, 10))
+
+        controls = tk.Frame(body, bg=BACKGROUND)
+        controls.pack(fill="x", pady=(0, 12))
+        self.start_button = tk.Button(
+            controls,
+            text="Lancer l'IA",
+            command=self.start_ai,
+            font=("DejaVu Sans", 9, "bold"),
+            bg=ACCENT,
+            fg="#0b1a10",
+            activebackground="#3ecf72",
+            activeforeground="#0b1a10",
+            disabledforeground="#3f4a43",
+            relief="flat",
+            bd=0,
+            padx=10,
+            pady=7,
+            cursor="hand2",
+        )
+        self.start_button.pack(side="left", expand=True, fill="x", padx=(0, 5))
+        self.stop_button = tk.Button(
+            controls,
+            text="Arrêter l'IA",
+            command=self.stop_ai,
+            font=("DejaVu Sans", 9, "bold"),
+            bg=DANGER_BG,
+            fg=DANGER,
+            activebackground="#4a2a2f",
+            activeforeground=DANGER,
+            disabledforeground=MUTED,
+            relief="flat",
+            bd=0,
+            padx=10,
+            pady=7,
+            cursor="hand2",
+            state="disabled",
+        )
+        self.stop_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+        self.notice = None
 
         card = tk.Frame(body, bg=SURFACE)
         card.pack(fill="x")
@@ -248,7 +298,7 @@ class Companion:
 
         tk.Label(
             body,
-            text="Commandes : lanceur web ou py -m ai.cli",
+            text="Commandes : boutons ci-dessus, lanceur web ou py -m ai.cli",
             bg=BACKGROUND,
             fg=MUTED,
             font=("DejaVu Sans", 8),
@@ -266,6 +316,37 @@ class Companion:
         self._render_status(status, clock)
         self.root.after(REFRESH_MS, self.refresh)
 
+    # -- commandes --------------------------------------------------------
+    def start_ai(self):
+        self._ai_request("/api/ai/play?steps=100000")
+
+    def stop_ai(self):
+        self._ai_request("/api/ai/stop")
+
+    def _ai_request(self, path):
+        """POST vers le lanceur, hors du fil Tk (l'interface reste fluide)."""
+        self.start_button.configure(state="disabled")
+        self.stop_button.configure(state="disabled")
+
+        def run():
+            message = None
+            try:
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{LAUNCHER_PORT}{path}", data=b"", method="POST")
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                message = payload.get("error")
+            except Exception:
+                message = ("Lanceur injoignable : utilisez le panneau « IA du jeu » "
+                           "de la page.")
+            if message:
+                self.root.after(0, lambda: self._show_notice(message))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _show_notice(self, text):
+        self.notice = (text, time.time() + 6)
+
     def _render_frame(self, frame, error):
         if frame is None:
             self.photo = None
@@ -273,7 +354,7 @@ class Companion:
             self.canvas.itemconfigure(
                 self.text_item, state="normal", text=error or "En attente du jeu…")
             return
-        image = Image.fromarray(frame, mode="L").resize((192, 192), Image.NEAREST)
+        image = Image.fromarray(frame).resize((CANVAS_WIDTH, CANVAS_HEIGHT), Image.LANCZOS)
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
         self.photo = tk.PhotoImage(data=buffer.getvalue())
@@ -300,7 +381,13 @@ class Companion:
         reward = state.get("reward", state.get("best_reward"))
         self.values["reward"].configure(text="—" if reward is None else str(reward))
 
+        busy = bool(task)
+        self.start_button.configure(state="disabled" if busy else "normal")
+        self.stop_button.configure(state="normal" if busy else "disabled")
+
         lines = (status.get("log") or [])[-5:]
+        if self.notice and time.time() < self.notice[1]:
+            lines = [self.notice[0]]
         self.log.configure(text="\n".join(lines) if lines else "Aucune tâche.")
 
 

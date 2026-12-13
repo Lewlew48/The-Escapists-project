@@ -4,7 +4,7 @@ Système d'apprentissage dédié au jeu, **sans LLM et sans service externe** :
 tout tourne dans le conteneur, sur l'écran virtuel où tourne le jeu.
 
 ```
-écran du jeu ──► capture (96×96, 4 images empilées) ─┐
+écran du jeu ──► capture (192×144 en couleur, 4 images empilées) ─┐
 HUD (horloge, menus) ────────────────────────────────┤
                                                      ▼
                                      CNN ──► LSTM ──► π (18 actions)
@@ -46,6 +46,10 @@ Depuis l'interface (panneau « IA du jeu » sous l'écran) :
 - **Entraîner** : imitation puis PPO (20 mises à jour de 128 pas) ;
 - **Laisser l'IA jouer** : 300 pas avec le meilleur modèle ;
 - **Arrêter** : stoppe la tâche en cours.
+
+La fenêtre annexe (« Vision de l'IA », à droite du jeu) montre l'image exacte
+donnée au réseau et propose les mêmes commandes : **Lancer l'IA** (le meilleur
+modèle joue jusqu'à l'arrêt) et **Arrêter l'IA**.
 
 En ligne de commande, dans le conteneur :
 
