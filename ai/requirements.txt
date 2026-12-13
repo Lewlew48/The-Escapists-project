@@ -1,0 +1,5 @@
+# Coeur de l'IA : NumPy suffit (le CNN et le PPO sont ecrits a la main).
+numpy>=1.26
+
+# Uniquement pour le mode "vrai jeu" (capture d'ecran) et le rendu PNG.
+Pillow>=10

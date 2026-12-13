@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Évasion IA — The Escapists</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">IA</div>
+      <div>
+        <h1>Évasion IA</h1>
+        <p>Deep learning local · tutoriel de The Escapists · aucune connexion externe</p>
+      </div>
+    </div>
+    <div class="pills">
+      <span id="pill-mode" class="pill pill-idle">préparation…</span>
+      <span id="pill-clock" class="pill">07:00</span>
+      <span id="pill-speed" class="pill">×10</span>
+      <span id="pill-iteration" class="pill">itération 0</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div class="stage-frame">
+        <canvas id="game" width="1000" height="760"></canvas>
+        <div class="stage-hud">
+          <div class="hud-objective">
+            <div class="hud-label">OBJECTIF</div>
+            <div id="objective-title" class="hud-title">—</div>
+            <div id="objective-detail" class="hud-detail"></div>
+            <div class="hud-progress"><span id="progress-bar"></span></div>
+          </div>
+          <div class="hud-right">
+            <div id="hud-clock" class="hud-clock">07:00</div>
+            <div id="hud-inventory" class="hud-inventory"></div>
+          </div>
+        </div>
+        <div id="banner" class="banner hidden"></div>
+        <div class="stage-footer">
+          <span id="stage-layer" class="tag">surface</span>
+          <span id="stage-position" class="tag">(65, 38)</span>
+          <span id="stage-caught" class="tag">0 arrestation</span>
+          <span id="stage-reward" class="tag">récompense 0</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="card controls">
+        <div class="card-title">Pilotage</div>
+        <div class="button-row">
+          <button id="btn-train" class="btn btn-primary">Entraîner</button>
+          <button id="btn-play" class="btn">Pause démo</button>
+        </div>
+        <div class="button-row">
+          <button id="btn-reset" class="btn btn-ghost">Rejouer</button>
+          <button id="btn-expert" class="btn btn-ghost">Démo du tutoriel</button>
+        </div>
+        <label class="speed">
+          <span>Vitesse du temps</span>
+          <strong id="speed-label">×10</strong>
+          <input id="speed" type="range" min="1" max="60" value="10" step="1">
+        </label>
+        <p class="hint">1 h de jeu simulé par partie (sauf évasion avant). La démo joue la meilleure IA ; l'entraînement tourne en arrière-plan.</p>
+      </div>
+
+      <div class="card logs">
+        <div class="card-title">Journal des actions <span id="log-count" class="badge">0</span></div>
+        <div id="log-list" class="log-list"></div>
+      </div>
+
+      <div class="card training">
+        <div class="card-title">Entraînement</div>
+        <div class="stats">
+          <div><span>Itérations</span><strong id="stat-iteration">0</strong></div>
+          <div><span>Épisodes</span><strong id="stat-episodes">0</strong></div>
+          <div><span>Taux d'évasion</span><strong id="stat-escape">—</strong></div>
+          <div><span>Meilleur temps</span><strong id="stat-best">—</strong></div>
+          <div><span>Récompense</span><strong id="stat-reward">0</strong></div>
+          <div><span>Valeur / KL</span><strong id="stat-loss">—</strong></div>
+        </div>
+        <canvas id="chart" width="360" height="72"></canvas>
+        <div id="selection-list" class="selections"></div>
+        <p class="hint">Toutes les <span id="eval-every">100</span> itérations, la meilleure IA (évasion la plus rapide, sinon la plus proche) est conservée et l'entraînement repart de ses poids.</p>
+      </div>
+
+      <div class="card mission">
+        <div class="card-title">Mission <span id="mission-progress" class="badge">0 / 10</span></div>
+        <ol id="objective-list" class="objectives"></ol>
+        <div id="bonus-row" class="bonus-row"></div>
+      </div>
+
+      <div class="card vision">
+        <div class="card-title">Ce que voit l'IA <span class="badge">7 canaux</span></div>
+        <canvas id="vision" width="300" height="228"></canvas>
+        <div class="legend">
+          <span><i class="dot floor"></i>sol</span>
+          <span><i class="dot wall"></i>mur</span>
+          <span><i class="dot object"></i>objet</span>
+          <span><i class="dot guard"></i>gardien</span>
+          <span><i class="dot player"></i>IA</span>
+          <span><i class="dot goal"></i>objectif</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
