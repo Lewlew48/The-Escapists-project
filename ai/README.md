@@ -58,13 +58,24 @@ docker compose -f docker-compose.base44.yml exec game sh -c '
   PYTHONPATH=/app python3 -m ai.cli hud'
 ```
 
+Hors conteneur (Windows, lanceur natif), la même chose fonctionne sans Docker :
+la capture et les touches passent par Win32 (`ai/win32.py`) et les données vont
+dans `ai-data/`. Il faut numpy, Pillow et, pour l'entraînement, PyTorch :
+
+```bat
+py -m pip install numpy pillow torch
+py -m ai.cli hud --save capture.png
+py -m ai.cli record --seconds 120
+```
+
 ## Fichiers
 
 | Fichier | Rôle |
 | --- | --- |
 | `config.py` | actions, dimensions, récompenses, chemins |
-| `screen.py` | capture X11 → tenseurs |
-| `control.py` | envoi des commandes (`xdotool`) |
+| `screen.py` | capture X11 ou Win32 → tenseurs |
+| `control.py` | envoi des commandes (`xdotool` ou Win32) |
+| `win32.py` | fenêtre, capture, clavier et souris sous Windows |
 | `hud.py` | lecture des chiffres affichés (police du jeu) |
 | `recorder.py` | enregistrement des démonstrations (images + touches) |
 | `dataset.py` | chargement des épisodes |

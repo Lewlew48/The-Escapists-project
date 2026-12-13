@@ -4,7 +4,9 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("AI_DATA_DIR", "/game/ai"))
+# Conteneur : /game/ai (volume persistant). Windows local : ai-data/ à côté du jeu.
+_DEFAULT_DATA_DIR = ROOT / "ai-data" if os.name == "nt" else Path("/game/ai")
+DATA_DIR = Path(os.environ.get("AI_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 DEMO_DIR = DATA_DIR / "demonstrations"
 CKPT_DIR = DATA_DIR / "checkpoints"
 LOG_DIR = DATA_DIR / "logs"

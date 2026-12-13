@@ -58,11 +58,34 @@ local\lancer-le-jeu.bat
 py local\launch.py
 ```
 
-Prérequis : Python 3 pour Windows (Tkinter est inclus). Le lanceur utilise
-`TheEscapists.exe` à la racine du dépôt et `launcher/companion.py` ; l'annexe
-reste ouverte quand vous quittez le jeu et peut être fermée séparément.
+Prérequis : Python 3 pour Windows (Tkinter est inclus), plus numpy et Pillow
+pour la vision :
+
+```bat
+py -m pip install numpy pillow
+```
+
+Le lanceur utilise `TheEscapists.exe` à la racine du dépôt et
+`launcher/companion.py` ; l'annexe reste ouverte quand vous quittez le jeu et
+peut être fermée séparément. La vision passe par Win32 (`ai/win32.py`) :
+l'annexe capture la fenêtre du jeu, lit le HUD et affiche l'image 96 × 96 reçue
+par le réseau. Sans numpy/Pillow elle s'ouvre quand même et indique la commande
+à lancer.
+
+Le `.bat` ne sert qu'à démarrer le jeu et l'annexe : le jeu ne le lit pas.
 Laissez le jeu en mode fenêtré (option du jeu), sinon il occupe tout l'écran et
 masque l'annexe.
+
+Pour enregistrer, entraîner ou faire jouer l'IA en local, installez aussi
+PyTorch (`py -m pip install torch`) puis, depuis la racine du dépôt :
+
+```bat
+py -m ai.cli record --seconds 120
+py -m ai.cli train --updates 20 --steps 128
+py -m ai.cli play --steps 300
+```
+
+Les données vont dans `ai-data/` (ou `AI_DATA_DIR`).
 
 ### Sans Base44, en conteneur (Linux, macOS, Windows)
 
