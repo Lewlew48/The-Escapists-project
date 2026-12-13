@@ -15,6 +15,8 @@ fichiers de ce depot.
 | Textes | `data_*.dat` (38 sections), `items_*.dat` (279 objets), `speech_*.dat` (75 sections), 7 langues |
 | Encodages | cp1252, et UTF-16LE pour `pol`, `rus` et `val.dat` |
 | Objets plaçables | 103 identifiants (1 a 111) |
+| Contenu de l'exe | 3 962 images, 26 sons, 774 objets, 12 frames, 8 278 groupes d'evenements |
+| Chiffrement MMF2 | chunks zlib et transformation Anaconda (cle derivee des metadonnees) |
 | Non original | `3DMGAME.ini` et `steam_api.dll` (crack 3DM, AppId 298630) |
 
 ## Demarrage rapide
@@ -24,6 +26,8 @@ cd re/tools
 python -m escapists maps
 python -m escapists render tutorial --zones   # ecrit tutorial.png
 python -m escapists map alca --json | head -50
+python -m escapists exe info
+python -m escapists exe dump --out extrait   # images, sons, frames, evenements
 ```
 
 ## Documentation
@@ -37,6 +41,7 @@ python -m escapists map alca --json | head -50
 | [docs/05-ressources.md](docs/05-ressources.md) | images, police, musique, editeur |
 | [docs/06-executables.md](docs/06-executables.md) | binaires, crack 3DM, protection d'integrite |
 | [docs/07-outils.md](docs/07-outils.md) | CLI, modules, verification |
+| [docs/08-moteur-mmf2.md](docs/08-moteur-mmf2.md) | conteneur PAMU, Anaconda, banques, frames, evenements |
 
 ## Outillage
 
@@ -47,14 +52,20 @@ uniquement pour le rendu PNG) :
 * lecteur de cartes (info, jobs, zones, perimetre, objets, 4 couches) ;
 * lecteur des fichiers de donnees et des 7 langues ;
 * rendu PNG d'une carte (sol + tuiles + zones) ;
+* lecteur d'executable MMF2 : conteneur PAMU, chunks, Anaconda, banques
+  d'images, de sons et d'objets, frames, instances et evenements ;
+* extraction PNG/WAV/OGG/JSON sans dependance (hors Pillow pour les cartes) ;
 * ligne de commande `python -m escapists`.
 
 ## Ce qui reste ouvert
 
 * L'algorithme des empreintes de `Data/val.dat`.
 * Le sens exact de `MapHash` / `Version` dans `[Info]`.
-* Les flux audio embarques dans `TheEscapists_eur.exe` (160 en-tetes `OggS`).
-* La logique de jeu elle-meme (evenements MMF2), non desassemblee.
+* Les noms des conditions et actions MMF2 : seuls les numeros sont connus
+  (la table est dans le runtime, pas dans le binaire).
+* Les mouvements, shaders et polices embarques dans l'executable.
+* La semantique complete de la logique de jeu, meme si les 8 278 groupes
+  d'evenements sont desormais decodes et exportables en JSON.
 
 ## Credits
 

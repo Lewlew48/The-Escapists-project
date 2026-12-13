@@ -13,16 +13,17 @@ du moteur et les extensions Direct3D :
 | `http://www.clickteam.com` | editeur du moteur |
 
 Consequence pratique : la logique de jeu (evenements MMF2) est compilee dans le
-binaire et n'est pas lisible comme du code source ; en revanche **toutes les
-donnees** (cartes, textes, objets, images, musique) sont des fichiers externes,
-et ce sont eux qui ont ete reverses ici.
+binaire et n'est pas lisible comme du code source. Elle est neanmoins
+**decodable** : le conteneur `PAMU`, les banques d'images/sons/objets et les
+8 278 groupes d'evenements sont extraits par l'outillage (doc 08). Le reste des
+donnees (cartes, textes, musique) vit dans des fichiers externes.
 
 ## Executables
 
 | Fichier | Taille | Format | Note |
 | --- | --- | --- | --- |
 | `TheEscapists.exe` | 2 414 116 o | PE 32 bits (machine `0x14c`), sous-systeme GUI | build Steam (AppId 298630) |
-| `TheEscapists_eur.exe` | 8 000 808 o | PE 32 bits, GUI | build retail EUR ; contient 160 en-tetes `OggS` (audio embarque, non extrait) |
+| `TheEscapists_eur.exe` | 8 000 808 o | PE 32 bits, GUI | build retail EUR ; embarque 3 962 images, 26 sons, 774 objets et 12 frames |
 | `Editor/editor_eur.exe` | 3 417 044 o | PE 32 bits, GUI | editeur de prison officiel |
 | `Uninstal.exe` | 87 064 o | PE 32 bits, GUI | desinstalleur |
 | `steam_api.dll` | 380 928 o | DLL | couche Steam (voir `06-executables.md`) |

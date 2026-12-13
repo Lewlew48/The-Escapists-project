@@ -1,7 +1,7 @@
 # 07 — Outillage
 
-L'outillage est en Python 3.9+, sans dependance sauf Pillow pour le rendu PNG.
-Il vit dans `re/tools/` et s'utilise depuis ce dossier.
+L'outillage est en Python 3.9+, sans dependance sauf Pillow pour le rendu PNG
+des cartes. Il vit dans `re/tools/` et s'utilise depuis ce dossier.
 
 ## Installation
 
@@ -24,6 +24,17 @@ python -m escapists texts fre --json
 python -m escapists items fre --json
 python -m escapists speech eng --json
 python -m escapists objects                       # registre des 103 objets
+
+python -m escapists exe info                      # metadonnees + chunks de l'exe
+python -m escapists exe images --out images       # 3 962 PNG
+python -m escapists exe sounds --out sons         # 25 WAV + 1 OGG
+python -m escapists exe objects                   # 774 objets (frame items)
+python -m escapists exe frames                    # 12 frames, tailles, groupes
+python -m escapists exe events game --limit 10    # conditions/actions de « game »
+python -m escapists exe events title_screen --out titre.json
+python -m escapists exe instances game            # 607 instances placees
+python -m escapists exe dump --out extrait        # tout : images, sons, JSON
+python -m escapists exe info --exe Editor/editor_eur.exe
 ```
 
 `--game-root` (defaut : la racine du depot) permet de pointer vers une autre
@@ -41,6 +52,10 @@ installation du jeu.
 | `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` |
 | `escapists.objects` | registre `re/data/objects.json` |
 | `escapists.render` | rendu PNG d'une carte (sol + tuiles + zones) |
+| `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
+| `escapists.anaconda` | transformation Anaconda et derivation de la cle |
+| `escapists.mmf2` | images, sons, objets, frames, instances, evenements |
+| `escapists.png` | ecriture PNG RGBA minimale (sans Pillow) |
 | `escapists.cli` | sous-commandes `python -m escapists` |
 
 ## Exemple
@@ -72,7 +87,16 @@ Les commandes ci-dessus ont ete passees sur les fichiers du depot :
   compris) ; apres une modification, le texte est regenere, ce qui normalise
   ces cas particuliers ;
 * `items`, `texts`, `speech` : les 7 langues se chargent (cp1252 et UTF-16LE) ;
-* `objects` : les 103 identifiants sont resolus dans les cartes.
+* `objects` : les 103 identifiants sont resolus dans les cartes ;
+* `exe info` : les trois executables se chargent (build 284 et 286) et leurs
+  43 chunks s'affichent ;
+* `exe images` : 3 962 PNG pour `TheEscapists_eur.exe`, 254 pour l'editeur,
+  17 pour le lanceur ; les sprites se lisent correctement (voir doc 08) ;
+* `exe sounds` : 25 WAV valides (`wave`) et 1 OGG (`OggS`) ;
+* `exe frames` / `exe events` : les 12 frames du jeu totalisent 8 278 groupes,
+  1 023 pour l'editeur ; chaque chunk se termine exactement sur `<<ER` ;
+* `exe dump` : environ 5 secondes pour 3 962 images, 26 sons et 12 fichiers
+  d'evenements (67 Mo avec les JSON complets).
 
 ## Ajouter une carte
 

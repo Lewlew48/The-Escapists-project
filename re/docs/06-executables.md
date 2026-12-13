@@ -14,9 +14,12 @@ Les trois premiers embarquent le runtime Multimedia Fusion 2 (`MMFS2.dll`,
 et le faible nombre de chaines lisibles sont ceux d'un binaire MMF2 autonome :
 la logique de jeu y est compilee, pas interpretee.
 
-`TheEscapists_eur.exe` contient 160 occurrences de l'en-tete `OggS` : il
-embarque tres probablement des flux audio, que nous n'avons pas extraits (voir
-« Ce qui n'a pas ete fait »).
+`TheEscapists_eur.exe` contient 160 occurrences de l'en-tete `OggS`. Une seule
+est une piste complete : `TheEscapists_Canteen` (690 372 octets), stockee non
+compressee dans la banque de sons. Les autres appartiennent a des donnees
+binaires quelconques. La banque contient aussi 25 WAV (`door`, `step`, `hit`,
+`bell`, `shoot`...). Tout est extrait par `python -m escapists exe sounds`
+(voir `08-moteur-mmf2.md`).
 
 ## `steam_api.dll` et `3DMGAME.ini` — contenu non original
 
@@ -53,12 +56,20 @@ depot, ainsi que des cartes et atlas **dechiffres**. Les empreintes ne
 correspondent a aucun de ces condensats ; l'algorithme (ou la donnee hachee)
 reste inconnu.
 
+## Contenu de l'application compilee
+
+La surcouche PE contient le conteneur `PAMU` et ses 43 chunks : images, sons,
+objets, frames et evenements. Le format complet, la transformation Anaconda et
+les banques sont decrits dans `08-moteur-mmf2.md`. En resume : 3 962 images,
+26 sons, 774 objets, 12 frames et 8 278 groupes d'evenements, tous extractibles
+sans desassembler le binaire.
+
 ## Ce qui n'a pas ete fait
 
-* Aucune desassemblage ni decompilation des evenements MMF2 : le but etait de
-  comprendre les **formats de donnees**, pas de reconstruire la logique.
-* Aucun depaquage des executables, aucune extraction des flux `OggS` de
-  `TheEscapists_eur.exe`.
+* Aucun depaquage ni desassemblage du code machine : les **formats de donnees**
+  sont lus directement, sans executer le jeu.
+* Les noms des conditions et actions MMF2 restent inconnus (numeros seuls) :
+  la table est dans le runtime, pas dans l'executable.
 * Aucune falsification de `val.dat` ni du couple `steam_api.dll` /
   `3DMGAME.ini`.
 * Le role exact des cles `e`/`f`/`g`/`s`/`r`/`p`/`i` de `val.dat` n'est pas
