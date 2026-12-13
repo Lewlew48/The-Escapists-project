@@ -1,0 +1,620 @@
+[
+ {
+  "name": "BED",
+  "id": 1,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "CHAIR",
+  "id": 2,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TOILET",
+  "id": 3,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "OVEN",
+  "id": 4,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "WASHING_MACHINE",
+  "id": 5,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "PERSONAL_DESK",
+  "id": 9,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "FREEZER",
+  "id": 10,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SERVING_TABLE",
+  "id": 11,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "MEDICAL_BED",
+  "id": 12,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DINING_TABLE",
+  "id": 13,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "CUTLERY_TABLE",
+  "id": 15,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SHOWER",
+  "id": 21,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "CONTRABAND_DETECTOR",
+  "id": 32,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SECURITY_CAMERA",
+  "id": 33,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SINK",
+  "id": 34,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "MINE",
+  "id": 40,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "MEDICAL_SUPPLIES",
+  "id": 48,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "LIGHT",
+  "id": 49,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "VENT",
+  "id": 50,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "VENT_SLATS",
+  "id": 51,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "LADDER_UP",
+  "id": 52,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "LADDER_DOWN",
+  "id": 53,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "FORCED_PRISONER_BED",
+  "id": 54,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "FORCED_PRISONER_DESK",
+  "id": 55,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "GUARD_BED",
+  "id": 56,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "PRISON_SNIPER",
+  "id": 57,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SOLITARY_BED",
+  "id": 59,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ROOF_SPOTLIGHTS",
+  "id": 60,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "PRISONER_STASH",
+  "id": 61,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JUNGLE_CHECKPOINT_GUARD",
+  "id": 62,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "GENERATOR",
+  "id": 65,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "CABINET",
+  "id": 68,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "VISITATION_GUEST_SEAT",
+  "id": 70,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "VISITATION_PLAYER_SEAT",
+  "id": 71,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "PAYPHONE",
+  "id": 74,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "CABLE_TV",
+  "id": 87,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SUN_LOUNGER",
+  "id": 88,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "SIDEWAYS_PRISONER_BED",
+  "id": 110,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "FORCED_SIDEWAYS_PRISONER_BED",
+  "id": 111,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_DIRTY_LAUNDRY",
+  "id": 35,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_CLEAN_LAUNDRY",
+  "id": 36,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_RAW_WOOD",
+  "id": 41,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_PREPARED_WOOD",
+  "id": 42,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_RAW_METAL",
+  "id": 43,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_PREPARED_METAL",
+  "id": 44,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_METAL_TOOLS",
+  "id": 45,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "JOB_SELECTION",
+  "id": 46,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_CLEANING_SUPPLIES",
+  "id": 47,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_DELIVERIES_TRUCK",
+  "id": 78,
+  "offset": -1.5,
+  "arg": -1
+ },
+ {
+  "name": "JOB_FABRIC_CHEST",
+  "id": 79,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_CLOTHING_STORAGE",
+  "id": 80,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_BOOK_CHEST",
+  "id": 81,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_MAILROOM_FILE",
+  "id": 82,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_GARDENING_TOOLS",
+  "id": 89,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_DELIVERIES_RED_BOX",
+  "id": 92,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "JOB_DELIVERIES_BLUE_BOX",
+  "id": 93,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_GENERAL",
+  "id": 24,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_GENERAL_OUTSIDE",
+  "id": 25,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_ORANGE_KEY",
+  "id": 26,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_KITCHEN",
+  "id": 27,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_LAUNDRY",
+  "id": 28,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_JANITOR",
+  "id": 29,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_RED_KEY",
+  "id": 30,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_METALSHOP",
+  "id": 31,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_LIBRARIAN",
+  "id": 37,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_WOODSHOP",
+  "id": 38,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_PRISON_ENTRANCE",
+  "id": 75,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_MAILROOM",
+  "id": 83,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_GARDENING",
+  "id": 84,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_TAILORSHOP",
+  "id": 85,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_DELIVERIES",
+  "id": 86,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_JUNGLE_ENTRANCE",
+  "id": 95,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "DOOR_VENT_ORANGE",
+  "id": 103,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ZIPLINE_START_UP",
+  "id": 76,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ZIPLINE_END",
+  "id": 77,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ZIPLINE_START_DOWN",
+  "id": 99,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ZIPLINE_START_RIGHT",
+  "id": 100,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "ZIPLINE_START_LEFT",
+  "id": 101,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_BOOKSHELF",
+  "id": 6,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "TRAINING_TREADMILL",
+  "id": 7,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_WEIGHT",
+  "id": 8,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_INTERNET",
+  "id": 69,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_JOGGING",
+  "id": 90,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_PRESSUPS",
+  "id": 91,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_SKIPPING",
+  "id": 96,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "TRAINING_PUNCHBAG",
+  "id": 97,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "TRAINING_SPEEDBAG",
+  "id": 98,
+  "offset": 0.0,
+  "arg": -1
+ },
+ {
+  "name": "TRAINING_CHINUP",
+  "id": 102,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_JEEP_1",
+  "id": 63,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_JEEP_2",
+  "id": 64,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_JEEP_3",
+  "id": 66,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_JEEP_4",
+  "id": 67,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_GUARD_SHOWERS",
+  "id": 14,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_PRISONER_ROLLCALL",
+  "id": 16,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_GUARD_ROLLCALL",
+  "id": 17,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_PRISONER_GENERAL",
+  "id": 18,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_GUARD_GENERAL",
+  "id": 19,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_GUARD_MEALS",
+  "id": 22,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_PRISONER_MEALS",
+  "id": 23,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_GUARD_EXERCISE",
+  "id": 39,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_NPC_SPAWN",
+  "id": 72,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_EMPLOYMENT_OFFICER",
+  "id": 73,
+  "offset": null,
+  "arg": null
+ },
+ {
+  "name": "AI_WP_DOCTOR_WORK",
+  "id": 94,
+  "offset": null,
+  "arg": null
+ }
+]

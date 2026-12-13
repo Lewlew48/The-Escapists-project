@@ -1,0 +1,3 @@
+# Pillow sert uniquement au rendu PNG des cartes (re/tools/escapists/render.py).
+# Le reste de l'outillage n'utilise que la bibliotheque standard.
+Pillow>=10
