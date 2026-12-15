@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Escapists — jouer</title>
+<link rel="stylesheet" href="/play.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<header class="hud hud-top">
+  <a class="back" href="/">← cartes</a>
+  <div class="who">
+    <b id="prison">chargement…</b>
+    <span id="where">—</span>
+  </div>
+  <div class="clock"><b id="day">Jour 1</b><span id="time">08:00</span></div>
+</header>
+
+<section class="hud hud-stats" id="stats"></section>
+
+<div class="hud hud-bottom">
+  <p class="prompt" id="prompt"></p>
+  <p class="activity" id="activity"></p>
+  <div class="inventory"><div class="bar-slots" id="bar"></div><span class="held" id="held"></span></div>
+  <p class="keys">ZQSD : marcher · E : interagir · F : utiliser l'objet · Espace : frapper · 1-6 : choisir · X : poser · R : porter un bureau · C : bricolage · I : profil · Échap : fermer</p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="tut" id="tut" hidden role="status" aria-live="polite"><p></p></div>
+
+<div class="touch" id="touch">
+  <button data-key="ArrowUp" aria-label="haut">▲</button>
+  <button data-key="ArrowLeft" aria-label="gauche">◀</button>
+  <button data-key="ArrowDown" aria-label="bas">▼</button>
+  <button data-key="ArrowRight" aria-label="droite">▶</button>
+  <button data-key="KeyE" class="action" aria-label="interagir">E</button>
+  <button data-key="KeyF" class="use" aria-label="utiliser l'objet">F</button>
+  <button data-key="Space" class="hit" aria-label="frapper">✊</button>
+  <button data-key="KeyC" class="craft" aria-label="bricolage">⚒</button>
+  <button data-key="KeyI" class="me" aria-label="profil">☰</button>
+  <button data-key="KeyX" class="drop" aria-label="poser">⤓</button>
+  <button data-key="KeyR" class="carry" aria-label="porter un bureau">R</button>
+</div>
+
+<div class="panel" id="panel" hidden>
+  <div class="panel-box" role="dialog" aria-labelledby="panel-title">
+    <header><h3 id="panel-title"></h3><button id="panel-close" type="button">Fermer</button></header>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+</div>
+
+<div class="start" id="start">
+  <div class="start-box">
+    <h1 id="prison-name">The Escapists</h1>
+    <p class="warden" id="warden"></p>
+    <label class="field">Nom du détenu <input id="player-name" maxlength="16" placeholder="Détenu" autocomplete="off"></label>
+    <p class="field">Apparence (sprites Player_0 à Player_8 de l'exécutable)</p>
+    <div class="looks" id="looks"></div>
+    <p class="letter" id="letter"></p>
+    <div class="choices">
+      <button id="continue" type="button" hidden>Continuer la partie</button>
+      <button id="new-game" type="button" class="primary">Nouvelle partie</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

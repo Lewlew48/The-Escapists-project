@@ -5,6 +5,7 @@ Exemples :
     python -m escapists maps
     python -m escapists map tutorial --json
     python -m escapists render tutorial --out tutorial.png --zones
+    python -m escapists serve --port 3000
     python -m escapists decrypt Data/Maps/tutorial.map --out tutorial.txt
     python -m escapists items fre --json
     python -m escapists objects
@@ -130,6 +131,12 @@ def cmd_render(args):
     out = args.out or "%s.png" % game_map.info.get("MapName", args.name)
     render.save_png(image, out)
     print("%s (%dx%d)" % (out, image.width, image.height))
+
+
+def cmd_serve(args):
+    from . import serve as web
+
+    web.serve(args.game_root, host=args.host, port=args.port)
 
 
 def cmd_decrypt(args):
@@ -432,6 +439,11 @@ def build_parser():
     p.add_argument("--layer", default="Tiles", choices=list(maps.LAYERS))
     p.add_argument("--zones", action="store_true")
     p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("serve", help="sert le jeu decompile (page web)")
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--port", type=int, default=3000)
+    p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("decrypt", help="dechiffre un fichier Blowfish")
     p.add_argument("file")

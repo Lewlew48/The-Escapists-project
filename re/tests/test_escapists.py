@@ -133,7 +133,10 @@ class MapTest(unittest.TestCase):
     def test_tutorial_structure(self):
         game_map = maps.GameMap.load(REPO / "Data" / "Maps" / "tutorial.map")
         self.assertEqual(game_map.info["MapName"], "Tutorial")
-        self.assertEqual(game_map.tileset, "perks")
+        # La carte annonce « perks », mais la frame « tutorial » de l'exe
+        # charge tiles_tutorial.gif / ground_tutorial.gif.
+        self.assertEqual(game_map.info["Tileset"], "perks")
+        self.assertEqual((game_map.tileset, game_map.floor), ("tutorial", "tutorial"))
         self.assertEqual((game_map.width, game_map.height), (96, 93))
         # 22 zones declarees, dont 7 vides (« Cells4= » ...).
         self.assertEqual(len(game_map.zones), 22)
@@ -458,6 +461,85 @@ class CliTest(unittest.TestCase):
     def test_val(self):
         entries = json.loads(self.run_cli("val", "--json"))
         self.assertEqual(sorted(entries), list(gamedata.LANGS))
+
+
+class GameModeTest(unittest.TestCase):
+    """Donnees du mode jeu : animations, icones, recettes."""
+
+    def test_object_animations(self):
+        animations = mmf2.object_animations(game_exe())
+        walk = animations["Player_0"][0]
+        self.assertEqual(sorted(walk), [0, 8, 16, 24])
+        self.assertTrue(all(len(frames) == 2 for frames in walk.values()))
+        # Icônes : animations 3 et 4 absentes, 281 images pour 279 objets.
+        icons = animations["Items_HUD"]
+        self.assertNotIn(3, icons)
+        self.assertNotIn(4, icons)
+        self.assertEqual(sum(len(dirs) for dirs in icons.values()), 281)
+        for name in ("Inmate", "Guard", "Outfit - Inmate", "Outfit - Guard"):
+            self.assertIn(0, animations[name])
+
+    def test_recipes_resolve(self):
+        from escapists import crafting
+
+        for lang in ("fre", "eng"):
+            data = crafting.load(GAME, lang)
+            self.assertEqual(len(data["items"]), 279)
+            self.assertEqual(len(data["recipes"]), 63)
+        recipes = {r["result"]: r for r in crafting.load(GAME, "fre")["recipes"]}
+        cutters = recipes[120]                     # Cutters fragiles
+        self.assertEqual(cutters["intellect"], 40)
+        self.assertEqual([(i["any"], i["count"]) for i in cutters["ingredients"]],
+                         [([62], 2), ([13], 1)])
+        self.assertEqual(recipes[72]["ingredients"][0]["any"], [12])  # Timber x2
+
+    @unittest.skipIf(Image is None, "Pillow absent")
+    def test_sprite_atlas(self):
+        from escapists import sprites
+
+        png_bytes, description = sprites.build(GAME)
+        atlas = Image.open(BytesIO(png_bytes))
+        self.assertEqual(atlas.width, 512)
+        self.assertEqual(len(description["items"]), 281)
+        for handle in description["items"].values():
+            x, y, width, height = description["frames"][handle][:4]
+            self.assertLessEqual(x + width, atlas.width)
+            self.assertLessEqual(y + height, atlas.height)
+
+
+class TutorialTest(unittest.TestCase):
+    """Didacticiel : frame « tutorial » de l'exe et monde de tutorial.map."""
+
+    def test_tutorial_frame_script(self):
+        frame = [f for f in frames() if f.name == "tutorial"][0]
+        groups = mmf2.parse_events(frame.events, object_bank(), extensions())
+        dump = json.dumps(groups, default=str)
+        for marker in ("Data\\\\Maps\\\\tutorial.map", "popup_num", "Durden", "48,0,0,0", "808x264"):
+            self.assertIn(marker, dump)
+        texts = gamedata.load_data(GAME, "fre").sections["Tut"]
+        self.assertEqual(len(texts), 18)
+        self.assertTrue(texts["4"].startswith("1@"))
+
+    def test_vent_route_to_durden(self):
+        from collections import deque
+        from escapists import world
+
+        data = world.build_world(maps.GameMap.load(REPO / "Data" / "Maps" / "tutorial.map"), GAME)
+        self.assertTrue(data["tutorial"])
+        grid = data["vents"]
+        start, goal = (64, 37), (46, 27)           # grille de ta cellule -> celle de Durden
+        self.assertIn({"x": 64, "y": 37, "name": "VENT"}, data["vent_objects"])
+        seen, queue = {start}, deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if (nx, ny) not in seen and grid[ny][nx] == "1":
+                    seen.add((nx, ny))
+                    queue.append((nx, ny))
+        self.assertIn(goal, seen)
+        # Trou de sortie (808,264) praticable, case de destination du bureau aussi.
+        self.assertEqual(data["solid"][16][50], "0")
+        self.assertEqual(data["solid"][38][64], "0")
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ fichiers de ce depot.
 cd re/tools
 python -m escapists maps
 python -m escapists render tutorial --zones   # ecrit tutorial.png
+python -m escapists serve --port 3000        # jeu decompile dans le navigateur
 python -m escapists map alca --json | head -50
 python -m escapists exe info
 python -m escapists exe dump --out extrait   # images, sons, frames, evenements

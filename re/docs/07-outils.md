@@ -42,6 +42,90 @@ python -m escapists exe info --exe Editor/editor_eur.exe
 `--game-root` (defaut : la racine du depot) permet de pointer vers une autre
 installation du jeu.
 
+## Mode jeu
+
+`python -m escapists serve --port 3000` sert une page jouable sur `/jeu`
+(lien « jouer » depuis la galerie). Tout ce qui s'affiche vient des fichiers du
+jeu, lus a l'execution :
+
+| Element | Source |
+| --- | --- |
+| decor, collision | rendu `Tiles` de la carte ; solidite deduite de la luminance (seuil 110) |
+| portes, lits, bureaux, postes de travail, detecteurs | section `[Objects]` de la carte |
+| lieux et routine exigee | zones nommees `[Zones]` |
+| emplois disponibles, emploi de depart | section `[Jobs]` de la carte |
+| PNJ | waypoints `AI_WP_GUARD_*` et `AI_WP_PRISONER_*` |
+| personnages | objets Active `Player_0`..`Player_8`, `Inmate*`, `Guard`, `Outfit - *` de l'exe |
+| icones d'objets | objet Active `Items_HUD` de l'exe |
+| objets, recettes, durabilite, prix | `items_<lang>.dat` (`Craft`, `Decay`, `Buy`, `Illegal`, `Chipping`...) |
+| textes d'interface, routines, arrestation, evasion | `data_<lang>.dat` |
+| repliques des PNJ | `speech_<lang>.dat` |
+
+Fonctions jouables : creation du detenu (9 apparences), inventaire de 6 poches
++ tenue, bureau personnel (20 places), fouille des bureaux et caches,
+artisanat des 63 recettes (intelligence requise), outils qui s'usent
+(`Decay` en % par coup), murs de briques a casser, grillages et barreaux a
+decouper, tunnels (un support en bois tous les 4 metres), portes a cles de
+couleur, emplois (laverie, atelier metal, courrier : quota de 10, 5 $ par
+livraison), boutique et faveurs des detenus, entrainement (force, vitesse,
+intelligence), repas, douche, sommeil avec sauvegarde (`localStorage`),
+attention des gardiens, detecteurs de contrebande, fouille du bureau a
+l'appel, combat, infirmerie, isolement, evasion hors du grillage d'enceinte.
+
+Commandes : ZQSD/fleches, `E` interagir, `F` utiliser l'objet tenu, `Espace`
+frapper, `1`-`6` choisir la poche, `X` poser, `R` porter/poser un bureau, `C`
+bricolage, `I` profil (equiper arme et tenue), `Echap` fermer. Sur ecran
+tactile, les memes actions ont des boutons.
+
+### Didacticiel (`/jeu?map=tutorial`, bouton « Didacticiel »)
+
+Rejoue la frame 11 « tutorial » de l'exe, pas une prison ordinaire :
+
+* decor : `tutorial.map`, mais avec `tiles_tutorial.gif` et
+  `ground_tutorial.gif` charges en dur par la frame (`GameMap.tileset`
+  renvoie `tutorial` pour cette carte) ;
+* script : le compteur `popup_num` (groupes 582 a 659) affiche `[Tut] n+2` et
+  avance sur la condition relevee dans les evenements : tournevis (24) et
+  chaussette (74) pris dans ton bureau, bureau pose en (1024,608), monte
+  dessus, grille devissee, sortie des gaines dans une autre cellule, savon (48)
+  achete a Durden, chaussette lestee (103) fabriquee puis equipee, gardien
+  assomme, tenue de gardien (3) recuperee puis portee, descente dans le trou
+  (808,264), pelle (5) ramassee, creusage, remontee a la surface ;
+* personnages : Durden (lit en (720,432), place en (776,472), vend `48,0,0,0`),
+  les gardiens `TUT - Guard LEFT/RIGHT` en (656,512) et (832,512) ; depart avec
+  10 $ et 20 de fatigue ; seule la tenue de gardien ouvre « Door - Outside »,
+  les portes de cellule restent fermees ;
+* reperes : fleche verte `TutArrow`, silhouette clignotante `TutArrow 2` sur la
+  case du bureau, fleche jaune `Dest Arrow` vers la cellule de Durden puis la
+  sortie ; objets du decor (`Desks`, `Bed - *`, `Toilet 2`, `Vent Cover`,
+  `Door - *`, `Dig Hole`) dessines avec leurs sprites de l'exe.
+
+Approche : le prix du savon (5 $) n'apparait pas dans les evenements lus ; les
+gaines se parcourent sur la couche `Vents` (tuiles 26-27 praticables).
+
+API : `GET /api/world?name=<carte>` (grille de collision, tuiles, perimetre,
+objets, zones, emplois, PNJ), `/api/items?lang=fre` (objets et recettes
+resolues), `/api/sprites` + `/sprites.png` (atlas des sprites et animations),
+`/api/texts` et `/api/speech`, `/tiles.png?set=<tileset>` (atlas dechiffre).
+
+### Ce qui est decode et ce qui est reconstruit
+
+* **Animations** : `mmf2.object_animations` lit le chunk `Object Common`
+  (0x4446) des objets Active : offset des animations a +4, puis 32 directions
+  (0 droite, 8 haut, 16 gauche, 24 bas) et handles d'images. Pour
+  `Items_HUD`, les animations 3 et 4 (reservees par MMF2) sont absentes :
+  l'identifiant d'objet vaut `rang de l'animation * 32 + direction`.
+* **Recettes** : quelques ingredients de `items_fre.dat` ne correspondent a
+  aucun nom (traductions oubliees : `Timber`, `Bedsheet`, `Madera`,
+  « Ne importe quelle tenue ») ; `escapists.crafting.ALIASES` les resout.
+* **Tuiles** : la meme disposition sert a tous les atlas (briques 5-15,
+  76-89 ; grillage d'enceinte 20-25 et 91-92 ; barreaux 56 ; grille 18).
+* **Reconstruit** : les horaires de la routine `MinSec`, les seuils
+  d'attention, l'effort par coup d'outil et le comportement des PNJ sont dans
+  les 8 278 groupes d'evenements compiles de l'exe, que l'outillage decode
+  mais n'interprete pas. Les gaines (bureau + tournevis) sont jouables ; les
+  toits et echelles ne le sont pas.
+
 ## Modules
 
 | Module | Role |
@@ -54,6 +138,10 @@ installation du jeu.
 | `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` (par langue) |
 | `escapists.objects` | registre `re/data/objects.json` |
 | `escapists.render` | rendu PNG d'une carte (sol + tuiles + zones) |
+| `escapists.world` | monde jouable : collision deduite du rendu, spawn, PNJ, perimetre |
+| `escapists.sprites` | atlas PNG des personnages et icones d'objets de l'exe |
+| `escapists.crafting` | base d'objets et recettes d'artisanat resolues |
+| `escapists.serve` | serveur local de la galerie et du mode jeu |
 | `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
 | `escapists.anaconda` | transformation Anaconda et derivation de la cle |
 | `escapists.mmf2` | images, sons, objets, frames, instances, evenements |
@@ -66,7 +154,7 @@ installation du jeu.
 python -m unittest discover -s re/tests -v
 ```
 
-La suite (45 tests, environ 7 secondes) ne demande que la bibliotheque
+La suite (48 tests, environ 9 secondes) ne demande que la bibliotheque
 standard et les fichiers du depot ; le seul test qui utilise Pillow compare
 les images extraites aux atlas GIF et est ignore quand elle manque. Elle
 verifie :
@@ -86,7 +174,9 @@ verifie :
 * extensions : 35 entrees et correspondance `type = 32 + handle` ;
 * frames : 12 frames, 8 278 groupes, terminateur `<<ER` et longueurs ;
 * Anaconda : compaction des metadonnees et derivation de la cle ;
-* PNG et ligne de commande (sortie JSON).
+* PNG et ligne de commande (sortie JSON) ;
+* mode jeu : animations des personnages, 281 icones, 63 recettes resolues
+  en francais et en anglais, atlas de sprites.
 
 ## Exemple
 

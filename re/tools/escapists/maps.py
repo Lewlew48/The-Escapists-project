@@ -106,7 +106,15 @@ class GameMap:
         return len(self.layers["Tiles"])
 
     @property
+    def is_tutorial(self) -> bool:
+        return self.filename.replace("\\", "/").rsplit("/", 1)[-1].lower() == "tutorial.map"
+
+    @property
     def tileset(self) -> str:
+        # La frame « tutorial » de l'exe charge Data\images\tiles_tutorial.gif
+        # et ground_tutorial.gif en dur, quel que soit le Tileset de la carte.
+        if self.is_tutorial:
+            return "tutorial"
         return self.info.get("Tileset", "perks")
 
     @property
