@@ -19,6 +19,10 @@ from . import crypto
 TILE = 16
 ATLAS_ROWS = 25
 
+# Couleur de transparence du jeu (rose fluo). Les GIF deposes la gardent en
+# dur, sans index transparent exploitable : sans ce nettoyage, elle s'affiche.
+KEY_COLOR = (240, 0, 255)
+
 
 def _resource(game_root, name: str) -> str:
     """Chemin d'une image, avec repli sur ``perks`` comme le jeu.
@@ -33,6 +37,18 @@ def _resource(game_root, name: str) -> str:
     return path
 
 
+def _clear_key_color(image):
+    """Rend transparente la couleur de transparence du jeu."""
+    from PIL import Image, ImageChops
+
+    solid = Image.new("RGB", image.size, KEY_COLOR)
+    red, green, blue = ImageChops.difference(image.convert("RGB"), solid).split()
+    spread = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    alpha = spread.point(lambda value: 0 if value == 0 else 255)
+    image.putalpha(ImageChops.multiply(image.getchannel("A"), alpha))
+    return image
+
+
 def _open_atlas(path):
     from PIL import Image
 
@@ -40,7 +56,7 @@ def _open_atlas(path):
         data = handle.read()
     if not data.startswith(b"GIF89a"):
         data = crypto.decrypt(data)
-    return Image.open(BytesIO(data)).convert("RGBA")
+    return _clear_key_color(Image.open(BytesIO(data)).convert("RGBA"))
 
 
 def render_map(game_map, game_root, layer: str = "Tiles", zones: bool = False,
@@ -57,7 +73,7 @@ def render_map(game_map, game_root, layer: str = "Tiles", zones: bool = False,
 
     floor_path = _resource(game_root, "ground_%s.gif" % game_map.floor)
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 255))
-    ground = Image.open(floor_path).convert("RGBA")
+    ground = _clear_key_color(Image.open(floor_path).convert("RGBA"))
     for y in range(0, height, ground.height):
         for x in range(0, width, ground.width):
             canvas.alpha_composite(ground, (x, y))
