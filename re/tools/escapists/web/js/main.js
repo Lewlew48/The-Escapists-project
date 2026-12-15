@@ -177,7 +177,7 @@ function spawnNpcs() {
     return {
       kind: spawn.kind, x: spawn.x, y: spawn.y, dir: "down", step: 0,
       body: guard ? "Guard" : INMATE_LOOKS[index % INMATE_LOOKS.length],
-      outfit: guard ? null : "Outfit - Inmate",
+      outfit: guard ? "Outfit - Guard" : "Outfit - Inmate",
       health: 100, ko: 0, hostile: 0, hit: 0, path: null, wait: Math.random() * 3, repath: 0,
       cell: cells[index % Math.max(1, cells.length)],
       pockets: guard
@@ -1429,6 +1429,7 @@ async function boot() {
     return;
   }
   world = D.world;
+  R.setSchedule(D.logic);
   solid = world.solid.map((row) => row.split("").map(Number));
   itemsById = Object.fromEntries(D.items.map((it) => [it.id, it]));
   text = makeText(D.texts);

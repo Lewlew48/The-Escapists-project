@@ -354,3 +354,29 @@ alors Active 2  Mouse  == <expression>
 * **Polices** (`0x6667`) et icone (`0x2235`), presents mais non extraits.
 * **Variables globales** (`0x2232`, `0x2233`) : le flux Anaconda se decode,
   le format interne n'est pas documente ici.
+
+## 8. Semantique des identifiants et groupes (execution)
+
+Les **noms** des conditions/actions natives viennent de la table du lecteur
+Anaconda (`mmfparser/data/chunkloaders/{conditions,actions}/names.py`, projet
+`gfktrin/AnacondaDecompiler`, GPL-3) : ils couvrent **tous** les identifiants
+natifs de la frame « game » (0 inconnu). Restent hors table les numeros
+d'extensions (`nvar.mfx`, `KcArray.mfx`, `MMKPathPlanner.mfx`...).
+
+Parametres de groupe, verifies sur la frame « game » :
+
+| Code | Type | Format |
+| --- | --- | --- |
+| 38 | `group` | `u16 flags` (bit 0 : inactif au depart), `u16 id`, nom UTF-16, mot de passe |
+| 39 | `group_pointer` | `i32` deplacement relatif, `i16 id` du groupe vise |
+
+433 groupes `NewGroup (-10)` pour 433 `GroupEnd (-11)`, imbriques sur 8 niveaux
+au plus ; 100 identifiants sont references, tous resolus. Un groupe
+d'evenements ne s'execute que si **tous** ses conteneurs sont actifs.
+
+Execution (`escapists.logic`) : `System -12` (GroupActivated), `-23`
+(OnGroupActivation), actions `System 6/7` (activer / desactiver). Les horaires
+suivent la chaine reelle `Code > Schedules > Hour tickover > <jeu de routines>` :
+le jeu de routines (`MinSec`, `MedSec`, `MaxSec`, `Camp`) est active par les
+groupes 1827-1830 selon `MapRoutine`, et chaque periode exige en plus des
+conteneurs actifs (appel, repas, temps libre...).

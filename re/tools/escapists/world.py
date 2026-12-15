@@ -128,6 +128,7 @@ def build_world(game_map, game_root) -> dict:
                          for obj in game_map.objects
                          if obj.level == 2 and obj.name in VENT_OBJECTS],
         "tutorial": game_map.is_tutorial,
+        "routine_set": game_map.info.get("RoutineSet") or "MinSec",
         "spawn": _spawn(game_map, grid),
         "npcs": _npcs(game_map, grid),
         "map_png": "/map.png?name=%s&layer=Tiles&zones=0"

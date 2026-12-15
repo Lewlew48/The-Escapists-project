@@ -26,8 +26,8 @@ except ImportError:                     # pragma: no cover
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "re" / "tools"))
 
-from escapists import (anaconda, cli, crypto, exe, gamedata, inifile, maps,  # noqa: E402
-                       mmf2, objects, png)
+from escapists import (anaconda, cli, crypto, exe, gamedata, inifile,  # noqa: E402
+                       logic, maps, mmf2, objects, png)
 
 GAME = str(REPO)
 GAME_EXE = REPO / "TheEscapists_eur.exe"
@@ -540,6 +540,133 @@ class TutorialTest(unittest.TestCase):
         # Trou de sortie (808,264) praticable, case de destination du bureau aussi.
         self.assertEqual(data["solid"][16][50], "0")
         self.assertEqual(data["solid"][38][64], "0")
+
+
+class LogicTest(unittest.TestCase):
+    """Interpretation des groupes de la frame « game » (module ``logic``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.jeu = logic.GameLogic.load(GAME, "fre")
+
+    @staticmethod
+    def condition(number, comparison, left, right, name="System"):
+        return {"object_type_name": name, "number": number, "parameters": [
+            {"type": "expression", "items": left},
+            {"type": "expression", "comparison": comparison, "items": right},
+        ]}
+
+    @staticmethod
+    def variable(name):
+        return [{"type": "object", "object_type": 36, "number": 80,
+                 "object_info": 180, "object_name": "Named variable object"},
+                {"type": "string", "value": name},
+                {"type": "raw", "object_type": -1, "number": -2, "data": ""}]
+
+    def test_compare_and_variable(self):
+        world = logic.World()
+        world.set_number("T_hour", 8)
+        interpreter = logic.Interpreter({}, world)
+        condition = self.condition(-3, ">=", self.variable("T_hour"),
+                                   [{"type": "long", "value": 8}])
+        self.assertTrue(interpreter.condition(condition))
+        condition["parameters"][1]["comparison"] = "<"
+        self.assertFalse(interpreter.condition(condition))
+
+    def test_ini_lookup(self):
+        data = {"Routines": {"2": "Appel matinal"}}
+        interpreter = logic.Interpreter(data)
+        value = interpreter.value([
+            {"type": "object", "object_type": 63, "number": 85, "object_info": 69,
+             "object_name": "INI_DATA"},
+            {"type": "string", "value": "Routines"},
+            {"type": "raw", "object_type": -1, "number": -3, "data": ""},
+            {"type": "string", "value": "2"},
+            {"type": "raw", "object_type": -1, "number": -2, "data": ""},
+        ])
+        self.assertEqual(value, "Appel matinal")
+
+    def test_or_blocks(self):
+        """« T_hour >= 23 OU T_hour < 8 » : la condition System -24 separe les blocs."""
+        world = logic.World()
+        interpreter = logic.Interpreter({}, world)
+        conditions = [
+            self.condition(-3, ">=", self.variable("T_hour"), [{"type": "long", "value": 23}]),
+            {"object_type_name": "System", "number": -24, "parameters": []},
+            self.condition(-3, "<", self.variable("T_hour"), [{"type": "long", "value": 8}]),
+        ]
+        for hour, expected in ((3, True), (23, True), (12, False)):
+            world.set_number("T_hour", hour)
+            self.assertEqual(interpreter.conditions_hold(conditions), expected, hour)
+
+    def test_unknown_condition_is_reported(self):
+        interpreter = logic.Interpreter({})
+        interpreter.condition({"object_type_name": "Active", "number": -28,
+                               "parameters": []})
+        self.assertIn(("Active", -28), interpreter.unknown_conditions)
+
+    def test_group_activation(self):
+        """``System -12`` lit l'etat du conteneur ; 6 / 7 l'activent / desactivent."""
+        world = logic.World()
+        interpreter = logic.Interpreter({}, world)
+        pointer = [{"type": "group_pointer", "id": 5}]
+        condition = {"object_type_name": "System", "number": -12,
+                     "parameters": pointer, "other_flags": 0}
+        self.assertTrue(interpreter.condition(condition))   # actif par defaut
+        interpreter.action({"object_type_name": "System", "number": 7,
+                            "parameters": pointer})
+        self.assertFalse(interpreter.condition(condition))
+        condition["other_flags"] = 1                        # « Not »
+        self.assertTrue(interpreter.condition(condition))
+        interpreter.action({"object_type_name": "System", "number": 6,
+                            "parameters": pointer})
+        self.assertIn(5, world.activated)
+
+    def test_containers(self):
+        """433 conteneurs equilibres, dont les jeux de routines inactifs au depart."""
+        parents, initial = self.jeu.parents, self.jeu.initial
+        self.assertEqual(len(parents), 5473)
+        self.assertEqual(len(initial), 433)
+        for name in ("MinSec", "MedSec", "MaxSec", "Camp"):
+            self.assertFalse(initial[self.jeu._container_id(name)], name)
+        self.assertTrue(initial[self.jeu._container_id("Schedules")])
+
+    def test_real_schedule(self):
+        """Les horaires sortent de l'execution des vrais groupes de la frame."""
+        periods = self.jeu.schedule("MinSec")
+        self.assertGreaterEqual(len(periods), 10)
+        # Journee complete, sans trou.
+        self.assertEqual(periods[0]["from"], 0)
+        self.assertEqual(periods[-1]["to"], 1440)
+        for before, after in zip(periods, periods[1:]):
+            self.assertEqual(before["to"], after["from"])
+        def at(hour):
+            return next(row for row in periods if row["from"] <= hour * 60 < row["to"])
+
+        self.assertEqual(at(8)["key"], 2)                 # 08:00, appel matinal
+        self.assertEqual(at(8)["zone"], "Rollcall")
+        self.assertEqual(at(9)["key"], 3)                 # 09:00, fermeture (groupe 1834)
+        self.assertEqual(at(12)["key"], 6)                # 12:00, dejeuner
+        self.assertEqual(at(16)["cr"], "Workout")         # 16:00, sport (MinSec)
+        self.assertEqual(at(22)["key"], 12)               # 22:00, appel du soir
+        self.assertEqual(at(22)["zone"], "Rollcall")
+        # Les quatre jeux de routines ne s'executent pas pareil.
+        self.assertNotEqual(self.jeu.schedule("Camp"), periods)
+        self.assertNotEqual(self.jeu.schedule("MaxSec"), periods)
+
+    def test_coverage(self):
+        coverage = self.jeu.coverage()
+        self.assertEqual(coverage["groups"], 5473)
+        self.assertGreater(coverage["routine_groups"], 50)
+        self.assertGreater(coverage["runnable"], 1000)
+        self.assertLess(coverage["runnable"], 5473)       # le reste est signale
+
+    def test_payload(self):
+        payload = self.jeu.payload("MinSec")
+        self.assertEqual(payload["frame"], "game")
+        self.assertEqual(payload["routine_set"], "MinSec")
+        self.assertTrue(payload["periods"])
+        self.assertTrue(payload["ignored"])
 
 
 if __name__ == "__main__":
