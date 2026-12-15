@@ -43,8 +43,13 @@ def _open_atlas(path):
     return Image.open(BytesIO(data)).convert("RGBA")
 
 
-def render_map(game_map, game_root, layer: str = "Tiles", zones: bool = False):
-    """Rend une carte et retourne une image Pillow RGBA."""
+def render_map(game_map, game_root, layer: str = "Tiles", zones: bool = False,
+               base: str = None):
+    """Rend une carte et retourne une image Pillow RGBA.
+
+    ``base`` dessine d'abord une couche de fond (les murs, par exemple) pour
+    superposer les gaines ou le toit au decor.
+    """
     from PIL import Image, ImageDraw
 
     width = game_map.width * TILE
@@ -59,16 +64,18 @@ def render_map(game_map, game_root, layer: str = "Tiles", zones: bool = False):
 
     atlas = _open_atlas(_resource(game_root, "tiles_%s.gif" % game_map.tileset))
 
-    for y, row in enumerate(game_map.layers[layer]):
-        for x, tile in enumerate(row):
-            if not tile:
-                continue
-            index = tile - 1
-            column = index // ATLAS_ROWS
-            line = index % ATLAS_ROWS
-            cell = atlas.crop((column * TILE, line * TILE,
-                               column * TILE + TILE, line * TILE + TILE))
-            canvas.alpha_composite(cell, (x * TILE, y * TILE))
+    layers = [base, layer] if base and base != layer else [layer]
+    for name in layers:
+        for y, row in enumerate(game_map.layers[name]):
+            for x, tile in enumerate(row):
+                if not tile:
+                    continue
+                index = tile - 1
+                column = index // ATLAS_ROWS
+                line = index % ATLAS_ROWS
+                cell = atlas.crop((column * TILE, line * TILE,
+                                   column * TILE + TILE, line * TILE + TILE))
+                canvas.alpha_composite(cell, (x * TILE, y * TILE))
 
     if zones:
         draw = ImageDraw.Draw(canvas)

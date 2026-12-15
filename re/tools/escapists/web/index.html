@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Escapists — jeu de base décompilé</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">TE</span>
+    <div>
+      <h1>The Escapists — jeu de base décompilé</h1>
+      <p>Cartes, tuiles, sols, zones et objets lus dans les fichiers du jeu</p>
+    </div>
+  </div>
+  <div class="layers" id="layers"></div>
+</header>
+
+<main class="layout">
+  <aside class="maps">
+    <h2>Cartes</h2>
+    <div class="map-list" id="map-list"></div>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-frame">
+      <img id="map-image" alt="Carte décompilée" width="1536" height="1488">
+      <div class="spinner" id="spinner">rendu…</div>
+    </div>
+    <div class="stage-bar">
+      <span id="stage-title">—</span>
+      <label class="zones"><input type="checkbox" id="zones"> zones</label>
+    </div>
+  </section>
+
+  <aside class="info">
+    <h2>Données décodées</h2>
+    <dl id="info"></dl>
+    <h2>Objets</h2>
+    <ul class="objects" id="objects"></ul>
+  </aside>
+</main>
+
+<footer class="footer">
+  Chiffrement Blowfish (clé <code>mothking</code>) · atlas de tuiles GIF déchiffrés · conteneur MMF2 des exécutables
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
