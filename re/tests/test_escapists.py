@@ -460,5 +460,49 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sorted(entries), list(gamedata.LANGS))
 
 
+class GameModeTest(unittest.TestCase):
+    """Donnees du mode jeu : animations, icones, recettes."""
+
+    def test_object_animations(self):
+        animations = mmf2.object_animations(game_exe())
+        walk = animations["Player_0"][0]
+        self.assertEqual(sorted(walk), [0, 8, 16, 24])
+        self.assertTrue(all(len(frames) == 2 for frames in walk.values()))
+        # Icônes : animations 3 et 4 absentes, 281 images pour 279 objets.
+        icons = animations["Items_HUD"]
+        self.assertNotIn(3, icons)
+        self.assertNotIn(4, icons)
+        self.assertEqual(sum(len(dirs) for dirs in icons.values()), 281)
+        for name in ("Inmate", "Guard", "Outfit - Inmate", "Outfit - Guard"):
+            self.assertIn(0, animations[name])
+
+    def test_recipes_resolve(self):
+        from escapists import crafting
+
+        for lang in ("fre", "eng"):
+            data = crafting.load(GAME, lang)
+            self.assertEqual(len(data["items"]), 279)
+            self.assertEqual(len(data["recipes"]), 63)
+        recipes = {r["result"]: r for r in crafting.load(GAME, "fre")["recipes"]}
+        cutters = recipes[120]                     # Cutters fragiles
+        self.assertEqual(cutters["intellect"], 40)
+        self.assertEqual([(i["any"], i["count"]) for i in cutters["ingredients"]],
+                         [([62], 2), ([13], 1)])
+        self.assertEqual(recipes[72]["ingredients"][0]["any"], [12])  # Timber x2
+
+    @unittest.skipIf(Image is None, "Pillow absent")
+    def test_sprite_atlas(self):
+        from escapists import sprites
+
+        png_bytes, description = sprites.build(GAME)
+        atlas = Image.open(BytesIO(png_bytes))
+        self.assertEqual(atlas.width, 512)
+        self.assertEqual(len(description["items"]), 281)
+        for handle in description["items"].values():
+            x, y, width, height = description["frames"][handle][:4]
+            self.assertLessEqual(x + width, atlas.width)
+            self.assertLessEqual(y + height, atlas.height)
+
+
 if __name__ == "__main__":
     unittest.main()

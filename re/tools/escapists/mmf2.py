@@ -364,6 +364,70 @@ def object_bank(exe):
     return objects
 
 
+def _animations(common):
+    """Animations d'un ``Object Common`` (chunk 0x4446) d'objet Active.
+
+    Build >= 284 : ``u32 taille``, puis ``i16`` offset des animations. A cet
+    offset : ``i16 taille, i16 nombre, i16 offsets[nombre]`` ; chaque
+    animation a 32 offsets de directions (0 = droite, 8 = haut, 16 = gauche,
+    24 = bas) ; une direction est ``u8 vmin, u8 vmax, i16 repetition,
+    i16 retour, i16 nombre`` puis les handles d'images.
+    """
+    base = struct.unpack_from("<h", common, 4)[0]
+    if base <= 0:
+        return {}
+    count = struct.unpack_from("<h", common, base + 2)[0]
+    offsets = struct.unpack_from("<%dh" % count, common, base + 4)
+    result = {}
+    for index, offset in enumerate(offsets):
+        if not offset:
+            continue
+        start = base + offset
+        directions = {}
+        for direction, dir_offset in enumerate(
+                struct.unpack_from("<32h", common, start)):
+            if not dir_offset:
+                continue
+            pos = start + dir_offset
+            frames = struct.unpack_from("<h", common, pos + 6)[0]
+            directions[direction] = list(
+                struct.unpack_from("<%dh" % frames, common, pos + 8))
+        if directions:
+            result[index] = directions
+    return result
+
+
+def object_animations(exe):
+    """Retourne ``{nom: {animation: {direction: [handles]}}}`` des Active."""
+    data = exe.data(0x2229)
+    if data is None:
+        return {}
+    count = struct.unpack_from("<I", data, 0)[0]
+    pos = 4
+    result = {}
+    for _ in range(count):
+        object_type = None
+        name = ""
+        common = None
+        while True:
+            chunk_id, flags, size = struct.unpack_from("<HHI", data, pos)
+            pos += 8
+            payload = data[pos:pos + size]
+            pos += size
+            if chunk_id == 0x7F7F:
+                break
+            if chunk_id == 0x4444:
+                object_type = struct.unpack_from(
+                    "<hh", exe.decode(Chunk(chunk_id, flags, payload)), 0)[1]
+            elif chunk_id == 0x4445:
+                name = _utf16(exe.decode(Chunk(chunk_id, flags, payload)))
+            elif chunk_id == 0x4446:
+                common = (chunk_id, flags, payload)
+        if object_type == 2 and common and name not in result:
+            result[name] = _animations(exe.decode(Chunk(*common)))
+    return result
+
+
 # --- frames ---------------------------------------------------------------
 
 def _instances(data):

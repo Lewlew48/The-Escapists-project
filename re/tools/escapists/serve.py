@@ -13,21 +13,23 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import maps, render, world
+from . import crafting, gamedata, maps, render, sprites, world
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".png": "image/png",
 }
 PAGES = {"/index.html": "index.html", "/jeu": "play.html",
          "/style.css": "style.css", "/app.js": "app.js",
-         "/play.css": "play.css", "/play.js": "play.js"}
+         "/play.css": "play.css"}
 
 _MAPS = {}
 _PNGS = {}
 _WORLDS = {}
+_ITEMS = {}
 
 
 def _paths(game_root):
@@ -96,6 +98,52 @@ def make_handler(game_root):
                     self._send(b"introuvable", "text/plain; charset=utf-8", 404)
                     return
                 self._send(path.read_bytes(), CONTENT_TYPES[path.suffix])
+                return
+
+            if route.startswith("/js/") and route.endswith(".js"):
+                path = WEB_DIR / "js" / Path(route).name
+                if path.exists():
+                    self._send(path.read_bytes(), CONTENT_TYPES[".js"])
+                else:
+                    self._send(b"introuvable", "text/plain; charset=utf-8", 404)
+                return
+
+            if route in ("/sprites.png", "/api/sprites"):
+                png, description = sprites.build(game_root)
+                if route == "/sprites.png":
+                    self._send(png, "image/png")
+                else:
+                    self._send(json.dumps(description).encode("utf-8"),
+                               "application/json")
+                return
+
+            if route == "/tiles.png":
+                tileset = Path(query.get("set", "perks")).name
+                path = Path(game_root, "Data", "images", "tiles_%s.gif" % tileset)
+                if not path.exists():
+                    self._send(b"introuvable", "text/plain; charset=utf-8", 404)
+                    return
+                buffer = BytesIO()
+                render._open_atlas(str(path)).save(buffer, format="PNG")
+                self._send(buffer.getvalue(), "image/png")
+                return
+
+            if route == "/api/items":
+                lang = query.get("lang", "fre")
+                if lang not in _ITEMS:
+                    _ITEMS[lang] = json.dumps(crafting.load(game_root, lang),
+                                              ensure_ascii=False)
+                self._send(_ITEMS[lang].encode("utf-8"), "application/json")
+                return
+
+            if route in ("/api/texts", "/api/speech"):
+                lang = query.get("lang", "fre")
+                loader = (gamedata.load_data if route == "/api/texts"
+                          else gamedata.load_speech)
+                ini = loader(game_root, lang)
+                data = {name: dict(ini.sections[name]) for name in ini.sections}
+                self._send(json.dumps(data, ensure_ascii=False).encode("utf-8"),
+                           "application/json")
                 return
 
             if route == "/api/maps":

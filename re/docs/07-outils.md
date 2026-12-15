@@ -44,26 +44,59 @@ installation du jeu.
 
 ## Mode jeu
 
-`python -m escapists serve --port 3000` sert aussi une page jouable sur
-`/jeu` (lien « jouer » depuis la galerie de cartes). Elle reconstruit une
-session a partir des seules donnees du jeu :
+`python -m escapists serve --port 3000` sert une page jouable sur `/jeu`
+(lien « jouer » depuis la galerie). Tout ce qui s'affiche vient des fichiers du
+jeu, lus a l'execution :
 
-* le decor est le rendu `Tiles` de la carte (sols, murs, mobilier) ;
-* les portes, lits, tables, douches, gaines et autres objets viennent de la
-  section `[Objects]` ; les waypoints `AI_WP_GUARD_*` et
-  `AI_WP_PRISONER_*` servent de points de depart aux PNJ ;
-* les zones nommees de `[Zones]` donnent le lieu affiche en haut de l'ecran ;
-* la grille de collision est recalculee par `escapists.world` : les fichiers
-  ne contiennent pas de masque de collision, on mesure donc la luminance du
-  rendu case par case (seuil 110). Le seuil a ete cale en verifiant que les
-  zones de la carte restent atteignables ;
-* l'heure, la journee et la routine affichee sont une reconstruction, pas une
-  donnee du jeu.
+| Element | Source |
+| --- | --- |
+| decor, collision | rendu `Tiles` de la carte ; solidite deduite de la luminance (seuil 110) |
+| portes, lits, bureaux, postes de travail, detecteurs | section `[Objects]` de la carte |
+| lieux et routine exigee | zones nommees `[Zones]` |
+| emplois disponibles, emploi de depart | section `[Jobs]` de la carte |
+| PNJ | waypoints `AI_WP_GUARD_*` et `AI_WP_PRISONER_*` |
+| personnages | objets Active `Player_0`..`Player_8`, `Inmate*`, `Guard`, `Outfit - *` de l'exe |
+| icones d'objets | objet Active `Items_HUD` de l'exe |
+| objets, recettes, durabilite, prix | `items_<lang>.dat` (`Craft`, `Decay`, `Buy`, `Illegal`, `Chipping`...) |
+| textes d'interface, routines, arrestation, evasion | `data_<lang>.dat` |
+| repliques des PNJ | `speech_<lang>.dat` |
 
-`GET /api/world?name=<carte>` renvoie le monde complet (grille de collision,
-objets, zones, spawn, PNJ) et le PNG de fond. Le mode jeu ne reproduit pas le
-moteur du jeu : l'IA des gardiens, les routines, l'inventaire, l'artisanat et
-l'evasion ne sont pas dans les fichiers de donnees.
+Fonctions jouables : creation du detenu (9 apparences), inventaire de 6 poches
++ tenue, bureau personnel (20 places), fouille des bureaux et caches,
+artisanat des 63 recettes (intelligence requise), outils qui s'usent
+(`Decay` en % par coup), murs de briques a casser, grillages et barreaux a
+decouper, tunnels (un support en bois tous les 4 metres), portes a cles de
+couleur, emplois (laverie, atelier metal, courrier : quota de 10, 5 $ par
+livraison), boutique et faveurs des detenus, entrainement (force, vitesse,
+intelligence), repas, douche, sommeil avec sauvegarde (`localStorage`),
+attention des gardiens, detecteurs de contrebande, fouille du bureau a
+l'appel, combat, infirmerie, isolement, evasion hors du grillage d'enceinte.
+
+Commandes : ZQSD/fleches, `E` interagir, `F` utiliser l'objet tenu, `Espace`
+frapper, `1`-`6` choisir la poche, `X` poser, `C` bricolage, `I` profil,
+`Echap` fermer. Sur ecran tactile, les memes actions ont des boutons.
+
+API : `GET /api/world?name=<carte>` (grille de collision, tuiles, perimetre,
+objets, zones, emplois, PNJ), `/api/items?lang=fre` (objets et recettes
+resolues), `/api/sprites` + `/sprites.png` (atlas des sprites et animations),
+`/api/texts` et `/api/speech`, `/tiles.png?set=<tileset>` (atlas dechiffre).
+
+### Ce qui est decode et ce qui est reconstruit
+
+* **Animations** : `mmf2.object_animations` lit le chunk `Object Common`
+  (0x4446) des objets Active : offset des animations a +4, puis 32 directions
+  (0 droite, 8 haut, 16 gauche, 24 bas) et handles d'images. Pour
+  `Items_HUD`, les animations 3 et 4 (reservees par MMF2) sont absentes :
+  l'identifiant d'objet vaut `rang de l'animation * 32 + direction`.
+* **Recettes** : quelques ingredients de `items_fre.dat` ne correspondent a
+  aucun nom (traductions oubliees : `Timber`, `Bedsheet`, `Madera`,
+  « Ne importe quelle tenue ») ; `escapists.crafting.ALIASES` les resout.
+* **Tuiles** : la meme disposition sert a tous les atlas (briques 5-15,
+  76-89 ; grillage d'enceinte 20-25 et 91-92 ; barreaux 56 ; grille 18).
+* **Reconstruit** : les horaires de la routine `MinSec`, les seuils
+  d'attention, l'effort par coup d'outil et le comportement des PNJ sont dans
+  les 8 278 groupes d'evenements compiles de l'exe, que l'outillage decode
+  mais n'interprete pas. Les gaines, toits et echelles ne sont pas jouables.
 
 ## Modules
 
@@ -77,7 +110,9 @@ l'evasion ne sont pas dans les fichiers de donnees.
 | `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` (par langue) |
 | `escapists.objects` | registre `re/data/objects.json` |
 | `escapists.render` | rendu PNG d'une carte (sol + tuiles + zones) |
-| `escapists.world` | monde jouable : collision deduite du rendu, spawn, PNJ |
+| `escapists.world` | monde jouable : collision deduite du rendu, spawn, PNJ, perimetre |
+| `escapists.sprites` | atlas PNG des personnages et icones d'objets de l'exe |
+| `escapists.crafting` | base d'objets et recettes d'artisanat resolues |
 | `escapists.serve` | serveur local de la galerie et du mode jeu |
 | `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
 | `escapists.anaconda` | transformation Anaconda et derivation de la cle |
@@ -91,7 +126,7 @@ l'evasion ne sont pas dans les fichiers de donnees.
 python -m unittest discover -s re/tests -v
 ```
 
-La suite (45 tests, environ 7 secondes) ne demande que la bibliotheque
+La suite (48 tests, environ 9 secondes) ne demande que la bibliotheque
 standard et les fichiers du depot ; le seul test qui utilise Pillow compare
 les images extraites aux atlas GIF et est ignore quand elle manque. Elle
 verifie :
@@ -111,7 +146,9 @@ verifie :
 * extensions : 35 entrees et correspondance `type = 32 + handle` ;
 * frames : 12 frames, 8 278 groupes, terminateur `<<ER` et longueurs ;
 * Anaconda : compaction des metadonnees et derivation de la cle ;
-* PNG et ligne de commande (sortie JSON).
+* PNG et ligne de commande (sortie JSON) ;
+* mode jeu : animations des personnages, 281 icones, 63 recettes resolues
+  en francais et en anglais, atlas de sprites.
 
 ## Exemple
 

@@ -14,6 +14,10 @@ SOLID_LUMINANCE = 110
 WAYPOINT_GUARD = "AI_WP_GUARD_GENERAL"
 WAYPOINT_PRISONER = "AI_WP_PRISONER_GENERAL"
 
+# Grillage d'enceinte, commun aux atlas ``tiles_*.gif`` (verifie sur l'atlas
+# ``perks`` : 20 a 25 et 91-92 sont le grillage, 18 une grille interieure).
+PERIMETER_TILES = {20, 21, 22, 23, 24, 25, 91, 92}
+
 
 def _solid_grid(game_map, game_root):
     image = render.render_map(game_map, game_root, layer="Tiles").convert("L")
@@ -70,6 +74,17 @@ def _npcs(game_map, grid):
     return npcs
 
 
+def _perimeter(game_map):
+    """Rectangle englobant les clotures et murs d'enceinte (en tuiles)."""
+    cells = [(x, y) for y, row in enumerate(game_map.layers["Tiles"])
+             for x, tile in enumerate(row) if tile in PERIMETER_TILES]
+    if not cells:
+        return [0, 0, game_map.width - 1, game_map.height - 1]
+    xs = [x for x, _ in cells]
+    ys = [y for _, y in cells]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
 def build_world(game_map, game_root) -> dict:
     """Tout ce dont la page de jeu a besoin pour une carte."""
     grid = _solid_grid(game_map, game_root)
@@ -81,7 +96,10 @@ def build_world(game_map, game_root) -> dict:
         "info": game_map.info,
         "size": {"width": game_map.width, "height": game_map.height},
         "solid": ["".join(str(value) for value in row) for row in grid],
+        "tiles": [list(row) for row in game_map.layers["Tiles"]],
+        "perimeter": _perimeter(game_map),
         "zones": game_map.zones,
+        "jobs": game_map.jobs,
         "objects": objects,
         "spawn": _spawn(game_map, grid),
         "npcs": _npcs(game_map, grid),
