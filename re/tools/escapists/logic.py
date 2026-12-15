@@ -56,12 +56,49 @@ ZONE_OF = {
 }
 
 
+def build_containers(groups):
+    """Conteneurs de groupes (``NewGroup`` .. ``GroupEnd``) de la frame.
+
+    Rend ``(parents, initial)`` : ``parents[i]`` est la liste des identifiants
+    de conteneurs qui englobent le groupe d'evenements ``i`` (du plus
+    exterieur au plus interieur), ``initial`` l'etat d'activation de depart
+    ``{id: actif}`` lu dans le bit « inactif » de chaque definition.
+    """
+    stack = []
+    parents = []
+    initial = {}
+    for group in groups:
+        numbers = [item.get("number") for item in group.get("conditions") or []
+                   if item.get("object_type_name") == "System"]
+        if -10 in numbers:
+            for item in group["conditions"]:
+                if item.get("object_type_name") == "System" and item.get("number") == -10:
+                    for parameter in item.get("parameters") or []:
+                        if parameter.get("type") == "group":
+                            stack.append(parameter["id"])
+                            initial[parameter["id"]] = not parameter["inactive"]
+        parents.append(list(stack))
+        if -11 in numbers and stack:
+            stack.pop()
+    return parents, initial
+
+
 class World:
     """Etat minimal d'une frame : variables nommees, sans objets graphiques."""
 
     def __init__(self):
         self.numbers = {}
         self.strings = {}
+        self.active = {}                 # id de conteneur -> actif ?
+        self.activated = set()           # conteneurs actives depuis le dernier tour
+
+    def set_group(self, group_id, active):
+        if active and not self.active.get(group_id, True):
+            self.activated.add(group_id)
+        self.active[group_id] = active
+
+    def group_active(self, group_id):
+        return self.active.get(group_id, True)
 
     def number(self, name, default=0):
         return self.numbers.get(name, default)
@@ -94,6 +131,7 @@ class Interpreter:
         self.unknown_conditions = collections.Counter()
         self.unknown_actions = collections.Counter()
         self.ignore_unknown = True
+        self.current_container = None
 
     # -- expressions -------------------------------------------------------
     @staticmethod
@@ -194,10 +232,24 @@ class Interpreter:
             self.action(item)
         return True
 
-    def run(self, groups, ignore_unknown=True):
-        """Execute les groupes dans l'ordre ; rend ceux dont les conditions passent."""
+    def run(self, groups, ignore_unknown=True, parents=None, keep_activated=False):
+        """Execute les groupes dans l'ordre ; rend ceux dont les conditions passent.
+
+        ``parents`` (voir :func:`build_containers`) donne les conteneurs de
+        chaque groupe : un groupe n'est execute que si tous sont actifs.
+        """
         self.ignore_unknown = ignore_unknown
-        return [group for group in groups if self.run_group(group)]
+        ran = []
+        for index, group in enumerate(groups):
+            containers = parents[index] if parents else []
+            if not all(self.world.group_active(c) for c in containers):
+                continue
+            self.current_container = containers[-1] if containers else None
+            if self.run_group(group):
+                ran.append(group)
+        if not keep_activated:
+            self.world.activated.clear()
+        return ran
 
 
 # --- semantique des identifiants (voir le docstring du module) -------------
@@ -243,16 +295,60 @@ def _action_trigger(interpreter, item):
     interpreter.triggers.append(name)
 
 
+def _group_id(item):
+    """Identifiant du groupe vise par une condition/action de groupe."""
+    for parameter in item.get("parameters") or []:
+        if parameter.get("type") in ("group_pointer", "group"):
+            return parameter.get("id")
+    return None
+
+
+def _negated(item):
+    """Bit « Not » d'une condition (``other_flags`` & 1)."""
+    return bool((item.get("other_flags") or 0) & 1)
+
+
+def _condition_group_activated(interpreter, item):
+    """``System -12`` : le conteneur vise est actif (inverse si « Not »)."""
+    active = interpreter.world.group_active(_group_id(item))
+    return active != _negated(item)
+
+
+def _condition_on_group_activation(interpreter, item):
+    """``System -23`` : le conteneur vient d'etre active."""
+    group = interpreter.current_container
+    return group is not None and group in interpreter.world.activated
+
+
+def _action_activate_group(interpreter, item):
+    interpreter.world.set_group(_group_id(item), True)
+
+
+def _action_deactivate_group(interpreter, item):
+    interpreter.world.set_group(_group_id(item), False)
+
+
 # Condition sans parametre qui separe deux blocs OU dans un groupe.
 OR_MARKER = ("System", -24)
 
 CONDITIONS = {
     ("System", -1): lambda interpreter, item: True,
+    ("System", -2): lambda interpreter, item: False,
     ("System", -3): _condition_compare,
+    ("System", -7): lambda interpreter, item: True,       # NotAlways
+    ("System", -9): lambda interpreter, item: True,       # Remark
+    ("System", -10): lambda interpreter, item: True,      # NewGroup
+    ("System", -11): lambda interpreter, item: True,      # GroupEnd
+    ("System", -12): _condition_group_activated,
     ("System", -16): _condition_trigger,
+    ("System", -23): _condition_on_group_activation,
+    ("System", -24): lambda interpreter, item: True,      # OrFiltered
 }
 
 ACTIONS = {
+    ("System", 0): lambda interpreter, item: None,        # Skip
+    ("System", 6): _action_activate_group,
+    ("System", 7): _action_deactivate_group,
     ("nvar.mfx", 80): _action_set_number,
     ("nvar.mfx", 81): _action_add_number,
     ("nvar.mfx", 88): _action_set_string,
@@ -269,7 +365,24 @@ class GameLogic:
         self.program = program
         self.data = data or {}
         self.groups = program.get("groups") or []
-        self.routine = [group for group in self.groups if self._is_routine(group)]
+        self.parents, self.initial = build_containers(self.groups)
+        self.tickover = self._container_id("Hour tickover")
+        indexes = [i for i, group in enumerate(self.groups)
+                   if self._is_routine(group) or
+                   (self.tickover is not None and self.tickover in self.parents[i])]
+        self.routine = [self.groups[i] for i in indexes]
+        self.routine_parents = [self.parents[i] for i in indexes]
+
+    def _container_id(self, name):
+        """Identifiant du conteneur nomme ``name`` (premier trouve)."""
+        for group in self.groups:
+            for item in group.get("conditions") or []:
+                if (item.get("object_type_name"), item.get("number")) != ("System", -10):
+                    continue
+                for parameter in item.get("parameters") or []:
+                    if parameter.get("type") == "group" and parameter.get("name") == name:
+                        return parameter["id"]
+        return None
 
     @classmethod
     def load(cls, game_root, lang="fre", executable=None):
@@ -313,8 +426,21 @@ class GameLogic:
         world.set_number("T_hour", hour)
         world.set_number("T_min", minute)
         world.set_number("T_day", 1)
+        world.active = dict(self.initial)
+        # Le groupe 679 (« OnGroupActivation » du chargement) active « Code »
+        # au demarrage de la frame : la routine tourne dans ce contexte.
+        code = self._container_id("Code")
+        if code is not None:
+            world.set_group(code, True)
+        if self.tickover is not None:
+            # Le tour d'horloge active « Hour tickover » (groupe 1795 : T_min
+            # == 0 et MinTickover == 0) ; « OnGroupActivation » le voit au tour.
+            world.set_group(self.tickover, True)
         interpreter = Interpreter(self.data, world)
-        interpreter.run(self.routine, ignore_unknown=ignore_unknown)
+        for tour in range(2):            # activer les jeux de routines, puis les executer
+            interpreter.run(self.routine, ignore_unknown=ignore_unknown,
+                            parents=self.routine_parents,
+                            keep_activated=tour == 0)
         return world, interpreter
 
     def _snapshot(self, world):

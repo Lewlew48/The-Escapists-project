@@ -58,6 +58,7 @@ PARAM_TYPES = {
     49: "value", 50: "value",
     32: "click",
     14: "key", 44: "key",
+    38: "group", 39: "group_pointer",
 }
 
 COMPARISONS = {0: "==", 1: "!=", 2: "<=", 3: "<", 4: ">=", 5: ">"}
@@ -574,6 +575,15 @@ def _parameter(data, pos):
                           object_type=object_type)
         elif kind == "value":
             result["value"] = struct.unpack_from("<h", data, pos)[0]
+        elif kind == "group":
+            # flags (bit 0 : inactif au depart), id, nom UTF-16, mot de passe.
+            flags, group_id = struct.unpack_from("<HH", data, pos)
+            result.update(flags=flags, id=group_id, inactive=bool(flags & 1),
+                          name=_utf16(data, pos + 4, end))
+        elif kind == "group_pointer":
+            # i32 deplacement relatif, i16 identifiant du groupe vise.
+            pointer, group_id = struct.unpack_from("<ih", data, pos)
+            result.update(pointer=pointer, id=group_id)
         elif kind == "click":
             result.update(button=data[pos], double=data[pos + 1])
         elif kind == "key":

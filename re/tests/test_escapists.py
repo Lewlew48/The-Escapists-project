@@ -601,9 +601,35 @@ class LogicTest(unittest.TestCase):
 
     def test_unknown_condition_is_reported(self):
         interpreter = logic.Interpreter({})
-        interpreter.condition({"object_type_name": "System", "number": -12,
+        interpreter.condition({"object_type_name": "Active", "number": -28,
                                "parameters": []})
-        self.assertIn(("System", -12), interpreter.unknown_conditions)
+        self.assertIn(("Active", -28), interpreter.unknown_conditions)
+
+    def test_group_activation(self):
+        """``System -12`` lit l'etat du conteneur ; 6 / 7 l'activent / desactivent."""
+        world = logic.World()
+        interpreter = logic.Interpreter({}, world)
+        pointer = [{"type": "group_pointer", "id": 5}]
+        condition = {"object_type_name": "System", "number": -12,
+                     "parameters": pointer, "other_flags": 0}
+        self.assertTrue(interpreter.condition(condition))   # actif par defaut
+        interpreter.action({"object_type_name": "System", "number": 7,
+                            "parameters": pointer})
+        self.assertFalse(interpreter.condition(condition))
+        condition["other_flags"] = 1                        # « Not »
+        self.assertTrue(interpreter.condition(condition))
+        interpreter.action({"object_type_name": "System", "number": 6,
+                            "parameters": pointer})
+        self.assertIn(5, world.activated)
+
+    def test_containers(self):
+        """433 conteneurs equilibres, dont les jeux de routines inactifs au depart."""
+        parents, initial = self.jeu.parents, self.jeu.initial
+        self.assertEqual(len(parents), 5473)
+        self.assertEqual(len(initial), 433)
+        for name in ("MinSec", "MedSec", "MaxSec", "Camp"):
+            self.assertFalse(initial[self.jeu._container_id(name)], name)
+        self.assertTrue(initial[self.jeu._container_id("Schedules")])
 
     def test_real_schedule(self):
         """Les horaires sortent de l'execution des vrais groupes de la frame."""
@@ -617,21 +643,22 @@ class LogicTest(unittest.TestCase):
         def at(hour):
             return next(row for row in periods if row["from"] <= hour * 60 < row["to"])
 
-        self.assertEqual(at(2)["key"], 1)                 # 02:00, extinction des feux
-        self.assertEqual(at(2)["zone"], "YourCell")
         self.assertEqual(at(8)["key"], 2)                 # 08:00, appel matinal
         self.assertEqual(at(8)["zone"], "Rollcall")
-        self.assertEqual(at(9)["key"], 4)                 # 09:00, petit dejeuner
-        self.assertEqual(at(9)["zone"], "Canteen")
+        self.assertEqual(at(9)["key"], 3)                 # 09:00, fermeture (groupe 1834)
+        self.assertEqual(at(12)["key"], 6)                # 12:00, dejeuner
+        self.assertEqual(at(16)["cr"], "Workout")         # 16:00, sport (MinSec)
         self.assertEqual(at(22)["key"], 12)               # 22:00, appel du soir
         self.assertEqual(at(22)["zone"], "Rollcall")
-        self.assertTrue(all(row["lesson"] for row in periods))
+        # Les quatre jeux de routines ne s'executent pas pareil.
+        self.assertNotEqual(self.jeu.schedule("Camp"), periods)
+        self.assertNotEqual(self.jeu.schedule("MaxSec"), periods)
 
     def test_coverage(self):
         coverage = self.jeu.coverage()
         self.assertEqual(coverage["groups"], 5473)
         self.assertGreater(coverage["routine_groups"], 50)
-        self.assertGreater(coverage["runnable"], 400)
+        self.assertGreater(coverage["runnable"], 1000)
         self.assertLess(coverage["runnable"], 5473)       # le reste est signale
 
     def test_payload(self):
