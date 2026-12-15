@@ -177,7 +177,7 @@ function spawnNpcs() {
     return {
       kind: spawn.kind, x: spawn.x, y: spawn.y, dir: "down", step: 0,
       body: guard ? "Guard" : INMATE_LOOKS[index % INMATE_LOOKS.length],
-      outfit: guard ? null : "Outfit - Inmate",
+      outfit: guard ? "Outfit - Guard" : "Outfit - Inmate",
       health: 100, ko: 0, hostile: 0, hit: 0, path: null, wait: Math.random() * 3, repath: 0,
       cell: cells[index % Math.max(1, cells.length)],
       pockets: guard
@@ -882,33 +882,6 @@ function updateNpc(npc, dt) {
 }
 
 /* Deplacement du joueur : murs, bureaux (on y monte en poussant contre), gaines. */
-/* Marche vers une case cliquee : on suit le chemin calcule a la souris. */
-function followWalk(dt) {
-  const p = state.player;
-  if (!state.walk || !state.walk.length) return false;
-  if (state.onDesk || state.vents || state.underground) {
-    state.walk = null;
-    return false;
-  }
-  const next = state.walk[0];
-  const tx = next.x * TILE + TILE / 2;
-  const ty = next.y * TILE + TILE - 2;
-  const dx = tx - p.x;
-  const dy = ty - p.y;
-  const dist = Math.hypot(dx, dy);
-  p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
-  p.step += dt * 7;
-  const step = (58 + state.stats.speed * 0.5) * (state.stats.fatigue >= 100 ? 0.6 : 1) * dt;
-  if (dist <= step) {
-    Object.assign(p, { x: tx, y: ty });
-    state.walk.shift();
-  } else {
-    p.x += (dx / dist) * step;
-    p.y += (dy / dist) * step;
-  }
-  return true;
-}
-
 function move(dt) {
   const s = state.stats;
   const p = state.player;
@@ -917,10 +890,8 @@ function move(dt) {
   if (!dx && !dy) {
     climb = 0;
     climbed = false;
-    if (followWalk(dt)) return;
     return;
   }
-  state.walk = null;
   p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
   p.step += dt * 7;
 
@@ -1447,79 +1418,6 @@ for (const button of document.querySelectorAll("#touch button")) {
   button.addEventListener("pointerleave", release);
   button.addEventListener("pointercancel", release);
 }
-
-/* --- souris ---------------------------------------------------------------- */
-
-/* Camera du rendu : meme cadrage que `draw`, pour retrouver la case cliquee. */
-function camera() {
-  const ratio = window.devicePixelRatio || 1;
-  const scale = ratio * ZOOM;
-  const viewW = canvas.width / scale;
-  const viewH = canvas.height / scale;
-  const mapW = world.size.width * TILE;
-  const mapH = world.size.height * TILE;
-  return {
-    viewW, viewH,
-    x: clamp(state.player.x - viewW / 2, 0, Math.max(0, mapW - viewW)),
-    y: clamp(state.player.y - viewH / 2, 0, Math.max(0, mapH - viewH)),
-  };
-}
-
-function tileUnder(event) {
-  const rect = canvas.getBoundingClientRect();
-  const cam = camera();
-  const x = cam.x + ((event.clientX - rect.left) * cam.viewW) / rect.width;
-  const y = cam.y + ((event.clientY - rect.top) * cam.viewH) / rect.height;
-  return { x: Math.floor(x / TILE), y: Math.floor(y / TILE) };
-}
-
-function faceToward(tile) {
-  const t = playerTile();
-  const dx = tile.x - t.x;
-  const dy = tile.y - t.y;
-  if (!dx && !dy) return;
-  state.player.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
-}
-
-/* Case voisine : le clic agit comme E / F, sinon le joueur y marche. */
-function inReach(tile) {
-  const t = playerTile();
-  return Math.max(Math.abs(tile.x - t.x), Math.abs(tile.y - t.y)) <= 1;
-}
-
-function walkTo(tile) {
-  const goal = solidAt(tile.x, tile.y)
-    ? [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
-      .map(([dx, dy]) => ({ x: tile.x + dx, y: tile.y + dy }))
-      .find((at) => !solidAt(at.x, at.y))
-    : tile;
-  if (!goal) return say(text("Misc", 10));
-  const path = bfs(solid, playerTile(), goal, (x, y) => !solidAt(x, y));
-  if (!path || !path.length) return say(text("Misc", 10));
-  state.walk = path;
-}
-
-function mouseReady(event) {
-  return Boolean(state) && !ended && !game.paused && $("start").hidden && event.target === canvas;
-}
-
-canvas.addEventListener("click", (event) => {
-  if (!mouseReady(event)) return;
-  const tile = tileUnder(event);
-  if (!inReach(tile)) return walkTo(tile);
-  faceToward(tile);
-  interact();
-});
-
-canvas.addEventListener("contextmenu", (event) => {
-  event.preventDefault();
-  if (!mouseReady(event)) return;
-  const tile = tileUnder(event);
-  if (!inReach(tile)) return walkTo(tile);
-  faceToward(tile);
-  if (deskAt(tile.x, tile.y)) carry();
-  else useSelected();
-});
 
 /* --- demarrage ------------------------------------------------------------- */
 

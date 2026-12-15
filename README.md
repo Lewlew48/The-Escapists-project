@@ -22,15 +22,11 @@ gaines, toit et sous-sol, les zones et les objets décodés.
 
 ### Jouer : `/jeu?map=<carte>`
 
-Clavier et souris fonctionnent ensemble :
+Contrôles au clavier :
 
 * **ZQSD / flèches** pour marcher, **E** interagir, **F** utiliser l'objet en
   main, **Espace** frapper, **1-6** choisir un emplacement, **X** poser,
-  **R** porter un pose un bureau, **C** bricolage, **I** profil ;
-* **clic gauche** sur une case voisine : interagir ; plus loin : le détenu y
-  marche seul (plus court chemin) ;
-* **clic droit** sur une case voisine : utiliser l'objet sélectionné (creuser,
-  découper, casser) ou porter le bureau.
+  **R** porter ou poser un bureau, **C** bricolage, **I** profil.
 
 ### Les horaires viennent des événements du jeu
 
