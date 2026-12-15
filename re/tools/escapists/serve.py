@@ -13,7 +13,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import maps, render
+from . import maps, render, world
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 CONTENT_TYPES = {
@@ -21,9 +21,13 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
 }
+PAGES = {"/index.html": "index.html", "/jeu": "play.html",
+         "/style.css": "style.css", "/app.js": "app.js",
+         "/play.css": "play.css", "/play.js": "play.js"}
 
 _MAPS = {}
 _PNGS = {}
+_WORLDS = {}
 
 
 def _paths(game_root):
@@ -86,8 +90,8 @@ def make_handler(game_root):
             query = {key: values[-1] for key, values in parse_qs(url.query).items()}
             route = "/index.html" if url.path == "/" else url.path
 
-            if route in ("/index.html", "/style.css", "/app.js"):
-                path = WEB_DIR / route.lstrip("/")
+            if route in PAGES:
+                path = WEB_DIR / PAGES[route]
                 if not path.exists():
                     self._send(b"introuvable", "text/plain; charset=utf-8", 404)
                     return
@@ -110,6 +114,18 @@ def make_handler(game_root):
                 data = game_map.to_dict()
                 self._send(json.dumps(data, ensure_ascii=False).encode("utf-8"),
                            "application/json")
+                return
+
+            if route == "/api/world":
+                name = (query.get("name") or "").lower()
+                if name not in _WORLDS:
+                    data = world.world_for(game_root, name)
+                    if data is None:
+                        self._send(b'{"error": "carte introuvable"}',
+                                   "application/json", 404)
+                        return
+                    _WORLDS[name] = json.dumps(data, ensure_ascii=False)
+                self._send(_WORLDS[name].encode("utf-8"), "application/json")
                 return
 
             if route == "/map.png":

@@ -42,6 +42,29 @@ python -m escapists exe info --exe Editor/editor_eur.exe
 `--game-root` (defaut : la racine du depot) permet de pointer vers une autre
 installation du jeu.
 
+## Mode jeu
+
+`python -m escapists serve --port 3000` sert aussi une page jouable sur
+`/jeu` (lien « jouer » depuis la galerie de cartes). Elle reconstruit une
+session a partir des seules donnees du jeu :
+
+* le decor est le rendu `Tiles` de la carte (sols, murs, mobilier) ;
+* les portes, lits, tables, douches, gaines et autres objets viennent de la
+  section `[Objects]` ; les waypoints `AI_WP_GUARD_*` et
+  `AI_WP_PRISONER_*` servent de points de depart aux PNJ ;
+* les zones nommees de `[Zones]` donnent le lieu affiche en haut de l'ecran ;
+* la grille de collision est recalculee par `escapists.world` : les fichiers
+  ne contiennent pas de masque de collision, on mesure donc la luminance du
+  rendu case par case (seuil 110). Le seuil a ete cale en verifiant que les
+  zones de la carte restent atteignables ;
+* l'heure, la journee et la routine affichee sont une reconstruction, pas une
+  donnee du jeu.
+
+`GET /api/world?name=<carte>` renvoie le monde complet (grille de collision,
+objets, zones, spawn, PNJ) et le PNG de fond. Le mode jeu ne reproduit pas le
+moteur du jeu : l'IA des gardiens, les routines, l'inventaire, l'artisanat et
+l'evasion ne sont pas dans les fichiers de donnees.
+
 ## Modules
 
 | Module | Role |
@@ -54,6 +77,8 @@ installation du jeu.
 | `escapists.gamedata` | `data_*`, `items_*`, `speech_*`, `val.dat` (par langue) |
 | `escapists.objects` | registre `re/data/objects.json` |
 | `escapists.render` | rendu PNG d'une carte (sol + tuiles + zones) |
+| `escapists.world` | monde jouable : collision deduite du rendu, spawn, PNJ |
+| `escapists.serve` | serveur local de la galerie et du mode jeu |
 | `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
 | `escapists.anaconda` | transformation Anaconda et derivation de la cle |
 | `escapists.mmf2` | images, sons, objets, frames, instances, evenements |

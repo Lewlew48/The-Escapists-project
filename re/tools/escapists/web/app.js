@@ -36,6 +36,7 @@ function setLayer(layer) {
 
 async function selectMap(name) {
   state.name = name;
+  $("play").href = "/jeu?map=" + encodeURIComponent(name);
   document.querySelectorAll("#map-list .map").forEach((button) => {
     button.classList.toggle("map-on", button.dataset.name === name);
   });

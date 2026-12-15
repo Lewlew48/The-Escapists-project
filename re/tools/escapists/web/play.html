@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Escapists — jouer</title>
+<link rel="stylesheet" href="/play.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<header class="hud hud-top">
+  <a class="back" href="/">← cartes</a>
+  <div class="who">
+    <b id="prison">chargement…</b>
+    <span id="where">—</span>
+  </div>
+  <div class="clock"><b id="day">Jour 1</b><span id="time">07:00</span></div>
+</header>
+
+<section class="hud hud-stats" id="stats"></section>
+
+<div class="hud hud-bottom">
+  <p class="prompt" id="prompt"></p>
+  <p class="activity" id="activity"></p>
+  <p class="keys">ZQSD / flèches : marcher · E : interagir · Échap : retour aux cartes</p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="touch" id="touch">
+  <button data-key="ArrowUp" aria-label="haut">▲</button>
+  <button data-key="ArrowLeft" aria-label="gauche">◀</button>
+  <button data-key="ArrowDown" aria-label="bas">▼</button>
+  <button data-key="ArrowRight" aria-label="droite">▶</button>
+  <button data-key="KeyE" class="action" aria-label="interagir">E</button>
+</div>
+
+<script src="/play.js"></script>
+</body>
+</html>

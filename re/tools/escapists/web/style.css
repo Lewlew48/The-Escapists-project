@@ -59,6 +59,9 @@ h1 { font-size: 16px; margin: 0; }
 
 .chip-on { background: var(--accent); border-color: var(--accent); color: #10161b; font-weight: 600; }
 
+.chip-play { text-decoration: none; background: var(--accent); border-color: var(--accent); color: #10161b; font-weight: 700; }
+.chip-play:hover { filter: brightness(1.08); }
+
 .layout {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 280px;
