@@ -34,8 +34,21 @@ _LOGIC = {}
 _HORAIRES = {}
 
 
+# Ordre des prisons dans le menu du jeu de base ; les cartes inconnues
+# viennent ensuite par ordre alphabetique.
+_ORDRE = ["perks", "stalagflucht", "shanktonstatepen", "jungle", "sanpancho",
+          "campepsilon", "fortbamford", "irongate", "pcpen", "alca", "tol",
+          "ea", "dtaf", "escapeteam", "bc", "ccl", "ss", "tutorial"]
+
+
 def _paths(game_root):
-    return sorted(Path(game_root, "Data", "Maps").glob("*.map"))
+    paths = Path(game_root, "Data", "Maps").glob("*.map")
+
+    def cle(path):
+        stem = path.stem.lower()
+        rang = _ORDRE.index(stem) if stem in _ORDRE else len(_ORDRE)
+        return rang, stem
+    return sorted(paths, key=cle)
 
 
 def _map(game_root, name):
