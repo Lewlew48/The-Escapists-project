@@ -30,6 +30,7 @@ python -m escapists map alca --json | head -50
 python -m escapists exe info
 python -m escapists exe dump --out extrait   # images, sons, frames, evenements
 python -m escapists exe extensions           # 35 extensions utilisees
+python -m escapists decompile --grep Guard   # groupes d'evenements en clair
 ```
 
 Tests (bibliotheque standard seule) :
@@ -50,6 +51,7 @@ python -m unittest discover -s re/tests -v
 | [docs/06-executables.md](docs/06-executables.md) | binaires, crack 3DM, protection d'integrite |
 | [docs/07-outils.md](docs/07-outils.md) | CLI, modules, verification |
 | [docs/08-moteur-mmf2.md](docs/08-moteur-mmf2.md) | conteneur PAMU, Anaconda, banques, frames, evenements |
+| [docs/09-decompilation.md](docs/09-decompilation.md) | grammaire des expressions, decompilation des groupes, `/code` |
 
 ## Outillage
 
@@ -63,6 +65,8 @@ uniquement pour le rendu PNG) :
 * lecteur d'executable MMF2 : conteneur PAMU, chunks, Anaconda, banques
   d'images, de sons et d'objets, liste des extensions, frames, instances et
   evenements ;
+* decompilateur des groupes : conditions, actions, expressions (operateurs,
+  `AlterableValue`, `GlobalString`, variables nommees), CLI et page `/code` ;
 * extraction PNG/WAV/OGG/JSON sans dependance (hors Pillow pour les cartes) ;
 * ligne de commande `python -m escapists`.
 
@@ -71,11 +75,12 @@ uniquement pour le rendu PNG) :
 * Le condensat exact des empreintes de `Data/val.dat` (la correspondance
   langue / fichier et la verification en jeu sont documentees).
 * Le sens exact de `MapHash` / `Version` dans `[Info]`.
-* Les noms des conditions et actions MMF2 : seuls les numeros sont connus
-  (la table est dans le runtime, pas dans le binaire).
+* Les expressions et actions propres aux extensions (`Mapload`, `KcArray`,
+  `MMKPathPlanner`...) : leurs numeros s'affichent sans nom.
 * Les mouvements, shaders et polices embarques dans l'executable.
-* La semantique complete de la logique de jeu, meme si les 8 278 groupes
-  d'evenements sont desormais decodes et exportables en JSON.
+* La semantique complete de la logique de jeu : les 8 278 groupes sont
+  decodes, nommes et decompiles, mais l'execution ne simule ni les objets
+  graphiques ni le pathfinding.
 
 ## Credits
 

@@ -343,9 +343,10 @@ alors Active 2  Mouse  == <expression>
 
 ## 8. Ce qui n'est pas decode
 
-* **Noms des conditions et actions** : seuls les numeros sont connus ; la
-  correspondance depend du runtime ou du `.mfa` (absent du depot). Les noms
-  des extensions, eux, sont bien dans le binaire (section 5).
+* **Expressions** : les operateurs, les expressions du System et celles des
+  objets sont decodes (`re/docs/09-decompilation.md`) ; restent anonymes les
+  expressions propres a une extension (`.mfx`), faute de la table du runtime
+  pour chaque extension.
 * **Chunk `Protection`** (`0x2242`, LZX) : present mais non decompresse.
 * **Mouvements et animations** des objets (`Object Common`, `Object Shapes`),
   non necessaires pour extraire les ressources.

@@ -1,9 +1,10 @@
 # The Escapists — jeu de base décompilé
 
 Le jeu complet (`Data/`, les exécutables, la musique) et l'outillage qui le
-**décompile** : cartes chiffrées, atlas de tuiles, textes, objets, répliques et
-conteneur MMF2 des exécutables. Tout est en Python, bibliothèque standard seule
-(Pillow uniquement pour le rendu PNG).
+**décompile** : cartes chiffrées, atlas de tuiles, textes, objets, répliques,
+conteneur MMF2 des exécutables et groupes d'événements rendus en clair. Tout
+est en Python, bibliothèque standard seule (Pillow uniquement pour le rendu
+PNG).
 
 Ce dépôt ne contient plus de banc d'entraînement d'IA : le travail sur le deep
 learning a été retiré, il reste le jeu de base et sa décompilation.
@@ -42,10 +43,29 @@ La routine d'une journée est obtenue en exécutant les groupes qui comparent
 `T_hour` : heures, texte de la routine, période libre/travail et verrous de
 portes sortent du binaire, et la page `/jeu` les charge via `/api/logic`. Ce
 que l'interpréteur ne décode pas encore est **signalé** (`ignored`,
-`coverage` dans la réponse) : les conditions `System -12` qui séparent les
-quatre jeux d'horaires (Camp, MinSec, MedSec, MaxSec), les actions des
-gardiens et des PNJ, et les objets graphiques. `coverage()` donne le nombre de
-groupes entièrement interprétables.
+`coverage` dans la réponse) : les expressions et actions propres aux
+extensions, et les objets graphiques. `coverage()` donne le nombre de groupes
+entièrement interprétables.
+
+### Le code du jeu : `/code`
+
+`re/tools/escapists/decompile.py` rend chaque groupe d'événements en texte,
+avec la grammaire des expressions du runtime (opérateurs `Plus` / `Minus`,
+`AlterableValue`, `GlobalString`, variables nommées, arguments imbriqués) :
+
+```
+groupe 1795 · ligne 0 · Code > Schedules
+   SI    Var("T_min") == 0
+   SI    Var("MinTickover") == 0
+   ALORS Var("refreshed_desks") = 0
+   ALORS Var("MinTickover") = 1
+   ALORS activer groupe "Hour tickover"
+```
+
+La page **`/code`** cherche dans les 5 473 groupes de la frame « game »
+(`/api/decompile`) ; ce qui n'est pas dans la table du runtime est signalé
+(`?(System 999)`, `Mapload.expression 89`), jamais inventé. Le détail de la
+grammaire est dans **[re/docs/09-decompilation.md](re/docs/09-decompilation.md)**.
 
 ## Ligne de commande
 
@@ -56,6 +76,7 @@ python -m escapists maps
 python -m escapists render tutorial --zones   # tutorial.png
 python -m escapists map alca --json
 python -m escapists exe info
+python -m escapists decompile --grep Guard --limit 20   # code en clair
 ```
 
 Tests :

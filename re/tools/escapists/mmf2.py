@@ -48,6 +48,7 @@ PARAM_TYPES = {
     53: "expression", 54: "expression", 59: "expression", 62: "expression",
     2: "time", 42: "time",
     13: "every",
+    9: "create",
     16: "position",
     19: "zone",
     24: "colour",
@@ -513,7 +514,8 @@ def _expression(data, start, end):
             info, info_list = struct.unpack_from("<Hh", data, pos)
             items.append({"type": "object", "object_type": object_type,
                           "number": number, "object_info": info,
-                          "object_info_list": info_list})
+                          "object_info_list": info_list,
+                          "data": data[pos + 4:expr_end].hex()})
         else:
             items.append({"type": "raw", "object_type": object_type,
                           "number": number,
@@ -548,6 +550,15 @@ def _parameter(data, pos):
         elif kind == "every":
             delay, counter = struct.unpack_from("<ii", data, pos)
             result.update(delay=delay, counter=counter)
+        elif kind == "create":
+            # Position (22 octets), puis instance et objet crees, 4 octets libres.
+            (parent, flags, x, y, slope, angle, direction, type_parent,
+             info_list, layer) = struct.unpack_from("<Hhhhhhihhh", data, pos)
+            instance, info = struct.unpack_from("<hh", data, pos + 22)
+            result.update(object_info_parent=parent, flags=flags, x=x, y=y,
+                          slope=slope, angle=angle, direction=direction,
+                          type_parent=type_parent, object_info_list=info_list,
+                          layer=layer, instance=instance, object_info=info)
         elif kind == "position":
             (parent, flags, x, y, slope, angle, direction, type_parent,
              info_list, layer) = struct.unpack_from("<Hhhhhhihhh", data, pos)
@@ -634,9 +645,9 @@ def _event_item(data, pos, with_identifier, objects, extensions=None):
 
 
 def _resolve_parameter(parameter, objects):
-    if parameter.get("type") == "object_reference":
+    if parameter.get("type") in ("object_reference", "create"):
         info = parameter.get("object_info")
-        if parameter.get("object_type", -1) >= 0 and info in objects:
+        if parameter.get("object_type", 0) >= 0 and info in objects:
             parameter["object_name"] = objects[info].name
     elif parameter.get("type") == "expression":
         for item in parameter.get("items", []):

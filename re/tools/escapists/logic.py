@@ -15,6 +15,12 @@ parametres prouve (voir ``README`` et ``re/docs/08-moteur-mmf2.md``) :
   variable nommee — le nom est le premier parametre, la valeur le second ;
 * ``INI_DATA 85`` : lire une cle de ``data_<lang>.dat`` (section, cle).
 
+Les expressions sont evaluees avec la grammaire du runtime (voir
+:mod:`escapists.expressions`) : operateurs infixes ``Plus`` / ``Minus`` /
+``Multiply`` / ``Divide``..., appels ``NamedVariable("x")`` et
+``INI_DATA("section", "cle")``, expressions systeme ``GlobalValue``,
+``GlobalString``, ``ToString``, ``LoopIndex``...
+
 Tout identifiant absent de la table est **signale**, jamais invente :
 ``coverage()`` compte les groupes entierement interpretables et
 ``Interpreter.unknown_*`` liste ce qui manque.
@@ -28,10 +34,12 @@ comptees ; rien d'autre n'est suppose.
 """
 
 import collections
+import math
+import struct
 from pathlib import Path
 
 from . import exe as exe_module
-from . import gamedata, mmf2, names
+from . import expressions, gamedata, mmf2, names
 
 FRAME = "game"
 COMPARISONS = {
@@ -47,6 +55,94 @@ COMPARISONS = {
 ROUTINE_VARIABLES = ("CR", "CR_num", "Lesson", "Free_Type",
                      "Doors_Cell_Locked", "Doors_Outside_Locked",
                      "Trigger_Lock_OuterDoors")
+
+
+def _number(value):
+    """Conversion numerique du runtime (texte non numerique -> 0)."""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)):
+        return value
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _text(value):
+    """Conversion en texte, sans le ``.0`` des flottants entiers."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _first(values):
+    return values[0] if values else 0
+
+
+def _apply(number, left, right):
+    """Operateur infixe applique a deux valeurs (``Plus`` concatene)."""
+    if number == 2:                              # Plus
+        if isinstance(left, str) or isinstance(right, str):
+            return _text(left) + _text(right)
+        return _number(left) + _number(right)
+    if number == 4:                              # Minus
+        return _number(left) - _number(right)
+    if number == 6:                              # Multiply
+        return _number(left) * _number(right)
+    if number == 8:                              # Divide
+        divisor = _number(right)
+        return _number(left) / divisor if divisor else 0
+    if number == 10:                             # Modulus
+        divisor = _number(right)
+        return _number(left) % divisor if divisor else 0
+    if number == 12:                             # Power
+        return _number(left) ** _number(right)
+    if number == 14:                             # AND
+        return int(_number(left)) & int(_number(right))
+    if number == 16:                             # OR
+        return int(_number(left)) | int(_number(right))
+    if number == 18:                             # XOR
+        return int(_number(left)) ^ int(_number(right))
+    return left
+
+
+def _min(values):
+    return min(_number(value) for value in values) if values else 0
+
+
+def _max(values):
+    return max(_number(value) for value in values) if values else 0
+
+
+# Expressions du System qui s'evaluent sans etat de jeu supplementaire.
+_SYSTEM_FUNCTIONS = {
+    1: lambda values: 0,                     # Random : non deterministe
+    4: lambda values: _text(_first(values)),  # ToString
+    5: lambda values: _number(_first(values)),  # ToNumber
+    10: lambda values: math.sin(math.radians(_number(_first(values)))),
+    11: lambda values: math.cos(math.radians(_number(_first(values)))),
+    12: lambda values: math.tan(math.radians(_number(_first(values)))),
+    13: lambda values: math.sqrt(abs(_number(_first(values)))),
+    16: lambda values: format(int(_number(_first(values))), "x"),
+    17: lambda values: format(int(_number(_first(values))), "b"),
+    22: lambda values: len(_text(_first(values))),      # StringLength
+    28: lambda values: int(_number(_first(values))),    # ToInt
+    29: lambda values: abs(_number(_first(values))),    # Abs
+    30: lambda values: math.ceil(_number(_first(values))),
+    31: lambda values: math.floor(_number(_first(values))),
+    35: lambda values: 0 if _number(_first(values)) else 1,   # Not
+    40: _min, 41: _max,
+    46: lambda values: 0,                    # LoopIndex : boucles non simulees
+    48: lambda values: round(_number(_first(values))),
+    51: lambda values: _text(_first(values)).lower(),
+    52: lambda values: _text(_first(values)).upper(),
+    53: lambda values: _text(_first(values)).find(
+        _text(values[1]) if len(values) > 1 else ""),
+    60: lambda values: 0,                    # Zero
+    61: lambda values: "",                   # Empty
+}
+
 
 # Zone exigee par la routine, d'apres son nom (ou son type de periode libre).
 ZONE_OF = {
@@ -89,6 +185,8 @@ class World:
     def __init__(self):
         self.numbers = {}
         self.strings = {}
+        self.global_numbers = {}         # GlobalValue(index)
+        self.global_strings = {}         # GlobalString(index)
         self.active = {}                 # id de conteneur -> actif ?
         self.activated = set()           # conteneurs actives depuis le dernier tour
 
@@ -115,6 +213,12 @@ class World:
     def set_string(self, name, value):
         self.strings[name] = value
 
+    def global_number(self, index, default=0):
+        return self.global_numbers.get(index, default)
+
+    def global_string(self, index, default=""):
+        return self.global_strings.get(index, default)
+
 
 class Interpreter:
     """Execute des groupes d'evenements sur un :class:`World`.
@@ -130,49 +234,76 @@ class Interpreter:
         self.triggers = []
         self.unknown_conditions = collections.Counter()
         self.unknown_actions = collections.Counter()
+        self.unknown_terms = collections.Counter()
         self.ignore_unknown = True
         self.current_container = None
 
     # -- expressions -------------------------------------------------------
-    @staticmethod
-    def _string_at(items, index):
-        if index < len(items) and items[index].get("type") == "string":
-            return items[index]["value"]
-        return None
-
     def value(self, items):
-        """Valeur d'une expression : somme des nombres ou concatenation."""
-        items = list(items or [])
-        parts = []
-        index = 0
-        while index < len(items):
-            item = items[index]
-            kind = item.get("type")
-            if kind in ("long", "double", "string"):
-                parts.append(item["value"])
-                index += 1
-                continue
-            if kind == "object":
-                name = item.get("object_name") or ""
-                if name == "Named variable object":
-                    variable = self._string_at(items, index + 1)
-                    if variable is not None:
-                        parts.append(self._variable(variable, item.get("number")))
-                        index += 3               # objet, nom, separateur
-                        continue
-                elif name in ("INI_DATA", "INI_SPEECH"):
-                    section = self._string_at(items, index + 1)
-                    key = self._string_at(items, index + 3)
-                    if section is not None and key is not None:
-                        parts.append(self._ini(section, key))
-                        index += 5               # objet, section, sep, cle, sep
-                        continue
-            index += 1                           # terme non decode : neutre
-        if not parts:
+        """Valeur d'une expression (grammaire de :mod:`escapists.expressions`)."""
+        tokens = expressions.tokenize(items)
+        result, _ = self._parse(tokens, 0, 0)
+        return result
+
+    def _parse(self, tokens, pos, minimum):
+        """Expression infixe -> valeur, par priorite d'operateur."""
+        left, pos = self._primary(tokens, pos)
+        while pos < len(tokens) and tokens[pos][0] == "op":
+            number = tokens[pos][1]
+            _, precedence = expressions.INFIX.get(number, (None, -1))
+            if precedence < minimum:
+                break
+            pos += 1
+            right, pos = self._parse(tokens, pos, precedence + 1)
+            left = _apply(number, left, right)
+        return left, pos
+
+    def _primary(self, tokens, pos):
+        if pos >= len(tokens):
+            return 0, pos
+        kind, payload = tokens[pos]
+        if kind == "open":
+            value, pos = self._parse(tokens, pos + 1, 0)
+            if pos < len(tokens) and tokens[pos][0] == "close":
+                pos += 1
+            return value, pos
+        if kind == "term":
+            item, arguments = payload
+            return self._term(item, arguments), pos + 1
+        return 0, pos + 1                        # operateur sans operande
+
+    def _term(self, item, arguments):
+        """Valeur d'un terme : litteral, variable nommee, INI, System..."""
+        kind = item.get("type")
+        if kind in ("long", "double", "string"):
+            return item.get("value", 0)
+        values = [self._parse(argument, 0, 0)[0] for argument in arguments]
+        if kind == "object":
+            name = item.get("object_name") or ""
+            if name == "Named variable object" and values:
+                return self._variable(str(values[0]), item.get("number"))
+            if name in ("INI_DATA", "INI_SPEECH") and len(values) >= 2:
+                return self._ini(str(values[0]), str(values[1]))
+        elif kind == "raw" and item.get("object_type") == -1:
+            return self._system(item, values)
+        self.unknown_terms[(item.get("object_name") or item.get("object_type"),
+                            item.get("number"))] += 1
+        return 0
+
+    def _system(self, item, values):
+        """Expressions du System : conversions, globales, maths, boucles."""
+        number = item.get("number")
+        payload = bytes.fromhex(item.get("data") or "")
+        if number in (24, 49, 50):               # GlobalValue / GlobalString
+            index = struct.unpack_from("<h", payload, 4)[0] if len(payload) >= 6 else 0
+            if number == 24:
+                return self.world.global_number(index)
+            return self.world.global_string(index)
+        handler = _SYSTEM_FUNCTIONS.get(number)
+        if handler is None:
+            self.unknown_terms[("System", number)] += 1
             return 0
-        if any(isinstance(part, str) for part in parts):
-            return "".join(str(part) for part in parts)
-        return sum(parts)
+        return handler(values)
 
     def _variable(self, name, number):
         """Lecture d'une variable nommee (nombre, ou texte pour 81/89)."""

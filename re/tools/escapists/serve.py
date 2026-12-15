@@ -13,7 +13,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import crafting, gamedata, logic, maps, render, sprites, world
+from . import crafting, decompile, gamedata, logic, maps, render, sprites, world
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 CONTENT_TYPES = {
@@ -22,7 +22,7 @@ CONTENT_TYPES = {
     ".js": "application/javascript; charset=utf-8",
     ".png": "image/png",
 }
-PAGES = {"/index.html": "index.html", "/jeu": "play.html",
+PAGES = {"/index.html": "index.html", "/jeu": "play.html", "/code": "code.html",
          "/style.css": "style.css", "/app.js": "app.js",
          "/play.css": "play.css"}
 
@@ -32,6 +32,7 @@ _WORLDS = {}
 _ITEMS = {}
 _LOGIC = {}
 _HORAIRES = {}
+_DECOMPILE = {}
 
 
 # Ordre des prisons dans le menu du jeu de base ; les cartes inconnues
@@ -39,6 +40,14 @@ _HORAIRES = {}
 _ORDRE = ["perks", "stalagflucht", "shanktonstatepen", "jungle", "sanpancho",
           "campepsilon", "fortbamford", "irongate", "pcpen", "alca", "tol",
           "ea", "dtaf", "escapeteam", "bc", "ccl", "ss", "tutorial"]
+
+
+def _int(value, default):
+    """Entier de requete, borne a zero (``offset``, ``limit``)."""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
 
 
 def _paths(game_root):
@@ -210,6 +219,25 @@ def make_handler(game_root):
                         return
                     _WORLDS[name] = json.dumps(data, ensure_ascii=False)
                 self._send(_WORLDS[name].encode("utf-8"), "application/json")
+                return
+
+            if route == "/api/decompile":
+                frame = query.get("frame") or "game"
+                if frame not in _DECOMPILE:
+                    try:
+                        _DECOMPILE[frame] = decompile.load(game_root, frame)
+                    except ValueError as error:
+                        self._send(json.dumps({"error": str(error)}).encode("utf-8"),
+                                   "application/json", 404)
+                        return
+                rows = _DECOMPILE[frame]
+                found = decompile.search(rows, query.get("q"))
+                offset = _int(query.get("offset"), 0)
+                limit = _int(query.get("limit"), 40)
+                body = {"frame": frame, "total": len(rows), "matched": len(found),
+                        "groups": found[offset:offset + limit]}
+                self._send(json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                           "application/json")
                 return
 
             if route == "/map.png":

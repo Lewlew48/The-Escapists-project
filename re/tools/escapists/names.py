@@ -181,7 +181,9 @@ def _name(object_name, number, system):
     kind = TYPE_NUMBERS.get(object_name)
     if kind is None:
         return None
-    name = system.get(kind, {}).get(number)
-    if name is None and kind == 2:
-        name = EXTENSION_NAMES.get(number)
-    return name
+    if kind == 2:
+        # Les actions 80-89 de ``SYSTEM_ACTIONS[2]`` sont celles du System sur
+        # un objet (``PasteActive``...) : elles portent le type System, pas
+        # celui de l'Active. Un Active n'a que les actions d'extension.
+        return EXTENSION_NAMES.get(number)
+    return system.get(kind, {}).get(number)

@@ -6,6 +6,7 @@ Exemples :
     python -m escapists map tutorial --json
     python -m escapists render tutorial --out tutorial.png --zones
     python -m escapists serve --port 3000
+    python -m escapists decompile --frame game --grep Guard
     python -m escapists decrypt Data/Maps/tutorial.map --out tutorial.txt
     python -m escapists items fre --json
     python -m escapists objects
@@ -26,7 +27,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import crypto, exe, gamedata, maps, mmf2, objects, png, render
+from . import (crypto, decompile, exe, gamedata, maps, mmf2, objects, png,
+               render)
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_EXE = "TheEscapists_eur.exe"
@@ -137,6 +139,28 @@ def cmd_serve(args):
     from . import serve as web
 
     web.serve(args.game_root, host=args.host, port=args.port)
+
+
+def cmd_decompile(args):
+    rows = decompile.load(args.game_root, args.frame, args.exe)
+    found = decompile.search(rows, args.grep)
+    if args.out:
+        Path(args.out).write_text(json.dumps(found, indent=2, ensure_ascii=False),
+                                  encoding="utf-8")
+        print("ecrit %s (%d groupes)" % (args.out, len(found)))
+        return
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+        return
+    print("frame « %s » : %d groupe(s), %d affiche(s)"
+          % (args.frame, len(rows), min(args.limit, len(found) - args.offset)))
+    for row in found[args.offset:args.offset + args.limit]:
+        print("groupe %-5d ligne %-6s %s"
+              % (row["index"], row["line"], row["container"]))
+        for condition in row["conditions"]:
+            print("   SI    %s" % condition)
+        for action in row["actions"]:
+            print("   ALORS %s" % action)
 
 
 def cmd_decrypt(args):
@@ -444,6 +468,20 @@ def build_parser():
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=3000)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("decompile",
+                       help="decompile les groupes d'evenements d'une frame")
+    p.add_argument("--frame", default="game",
+                   help="numero ou nom de frame (defaut : game)")
+    p.add_argument("--exe", default=DEFAULT_EXE,
+                   help="executable analyse (defaut : %s)" % DEFAULT_EXE)
+    p.add_argument("--grep", help="filtre sur le texte decompile")
+    p.add_argument("--limit", type=int, default=20,
+                   help="groupes affiches (defaut : 20)")
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--out")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_decompile)
 
     p = sub.add_parser("decrypt", help="dechiffre un fichier Blowfish")
     p.add_argument("file")

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Escapists — code décompilé</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">TE</span>
+    <div>
+      <h1>Code décompilé — frame « game »</h1>
+      <p>Groupes d'événements de l'exécutable, rendus en clair</p>
+    </div>
+  </div>
+  <div class="layers">
+    <a class="chip" href="/">← cartes</a>
+    <a class="chip chip-play" href="/jeu">▶ jouer</a>
+  </div>
+</header>
+
+<main class="code">
+  <form class="code-search" id="search" role="search">
+    <input id="query" type="search" autocomplete="off"
+           placeholder="chercher : Guard, AlterableValue, Hour tickover, créé…">
+    <span class="code-count" id="count">…</span>
+  </form>
+  <p class="code-hint">Les noms viennent de la table du runtime MMF2 ; les
+    expressions sont rendues avec leurs opérateurs, et ce qui n'est pas décodé
+    est signalé, jamais inventé.</p>
+  <ol class="groups" id="groups"></ol>
+  <button class="chip" id="more" hidden>afficher plus</button>
+</main>
+
+<footer class="footer">
+  Conditions et actions : table Anaconda (MMF2) · expressions :
+  <code>Plus</code>, <code>Minus</code>, <code>AlterableValue</code>…
+</footer>
+
+<script src="/js/code.js"></script>
+</body>
+</html>

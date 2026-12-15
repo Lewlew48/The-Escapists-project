@@ -35,6 +35,7 @@ python -m escapists exe frames                    # 12 frames, tailles, groupes
 python -m escapists exe events game --limit 10    # conditions/actions de « game »
 python -m escapists exe events title_screen --out titre.json
 python -m escapists exe instances game            # 607 instances placees
+python -m escapists decompile --grep Guard        # groupes decompiles en clair
 python -m escapists exe dump --out extrait        # tout : images, sons, JSON
 python -m escapists exe info --exe Editor/editor_eur.exe
 ```
@@ -141,10 +142,14 @@ resolues), `/api/sprites` + `/sprites.png` (atlas des sprites et animations),
 | `escapists.world` | monde jouable : collision deduite du rendu, spawn, PNJ, perimetre |
 | `escapists.sprites` | atlas PNG des personnages et icones d'objets de l'exe |
 | `escapists.crafting` | base d'objets et recettes d'artisanat resolues |
-| `escapists.serve` | serveur local de la galerie et du mode jeu |
+| `escapists.serve` | serveur local de la galerie, du mode jeu et de `/code` |
 | `escapists.exe` | PE, surcouche, conteneur `PAMU`, chunks, metadonnees |
 | `escapists.anaconda` | transformation Anaconda et derivation de la cle |
 | `escapists.mmf2` | images, sons, objets, frames, instances, evenements |
+| `escapists.names` | noms des conditions et actions natives (table Anaconda) |
+| `escapists.expressions` | grammaire des expressions : operateurs, termes, arguments |
+| `escapists.logic` | execution des groupes : conteneurs, horaires, expressions |
+| `escapists.decompile` | groupes d'evenements rendus en texte (CLI, `/code`) |
 | `escapists.png` | ecriture PNG RGBA minimale (sans Pillow) |
 | `escapists.cli` | sous-commandes `python -m escapists` |
 
