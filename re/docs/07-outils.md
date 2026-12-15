@@ -73,8 +73,35 @@ attention des gardiens, detecteurs de contrebande, fouille du bureau a
 l'appel, combat, infirmerie, isolement, evasion hors du grillage d'enceinte.
 
 Commandes : ZQSD/fleches, `E` interagir, `F` utiliser l'objet tenu, `Espace`
-frapper, `1`-`6` choisir la poche, `X` poser, `C` bricolage, `I` profil,
-`Echap` fermer. Sur ecran tactile, les memes actions ont des boutons.
+frapper, `1`-`6` choisir la poche, `X` poser, `R` porter/poser un bureau, `C`
+bricolage, `I` profil (equiper arme et tenue), `Echap` fermer. Sur ecran
+tactile, les memes actions ont des boutons.
+
+### Didacticiel (`/jeu?map=tutorial`, bouton « Didacticiel »)
+
+Rejoue la frame 11 « tutorial » de l'exe, pas une prison ordinaire :
+
+* decor : `tutorial.map`, mais avec `tiles_tutorial.gif` et
+  `ground_tutorial.gif` charges en dur par la frame (`GameMap.tileset`
+  renvoie `tutorial` pour cette carte) ;
+* script : le compteur `popup_num` (groupes 582 a 659) affiche `[Tut] n+2` et
+  avance sur la condition relevee dans les evenements : tournevis (24) et
+  chaussette (74) pris dans ton bureau, bureau pose en (1024,608), monte
+  dessus, grille devissee, sortie des gaines dans une autre cellule, savon (48)
+  achete a Durden, chaussette lestee (103) fabriquee puis equipee, gardien
+  assomme, tenue de gardien (3) recuperee puis portee, descente dans le trou
+  (808,264), pelle (5) ramassee, creusage, remontee a la surface ;
+* personnages : Durden (lit en (720,432), place en (776,472), vend `48,0,0,0`),
+  les gardiens `TUT - Guard LEFT/RIGHT` en (656,512) et (832,512) ; depart avec
+  10 $ et 20 de fatigue ; seule la tenue de gardien ouvre « Door - Outside »,
+  les portes de cellule restent fermees ;
+* reperes : fleche verte `TutArrow`, silhouette clignotante `TutArrow 2` sur la
+  case du bureau, fleche jaune `Dest Arrow` vers la cellule de Durden puis la
+  sortie ; objets du decor (`Desks`, `Bed - *`, `Toilet 2`, `Vent Cover`,
+  `Door - *`, `Dig Hole`) dessines avec leurs sprites de l'exe.
+
+Approche : le prix du savon (5 $) n'apparait pas dans les evenements lus ; les
+gaines se parcourent sur la couche `Vents` (tuiles 26-27 praticables).
 
 API : `GET /api/world?name=<carte>` (grille de collision, tuiles, perimetre,
 objets, zones, emplois, PNJ), `/api/items?lang=fre` (objets et recettes
@@ -96,7 +123,8 @@ resolues), `/api/sprites` + `/sprites.png` (atlas des sprites et animations),
 * **Reconstruit** : les horaires de la routine `MinSec`, les seuils
   d'attention, l'effort par coup d'outil et le comportement des PNJ sont dans
   les 8 278 groupes d'evenements compiles de l'exe, que l'outillage decode
-  mais n'interprete pas. Les gaines, toits et echelles ne sont pas jouables.
+  mais n'interprete pas. Les gaines (bureau + tournevis) sont jouables ; les
+  toits et echelles ne le sont pas.
 
 ## Modules
 

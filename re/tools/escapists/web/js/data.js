@@ -25,8 +25,9 @@ export async function loadAll(mapName, lang = "fre") {
     json("/api/texts?lang=" + lang),
     json("/api/speech?lang=" + lang),
   ]);
-  const [atlas, mapImage] = await Promise.all([image(sprites.atlas), image(world.map_png)]);
-  return { world, items: items.items, recipes: items.recipes, sprites, atlas, mapImage, texts, speech };
+  const [atlas, mapImage, ventsImage] = await Promise.all([
+    image(sprites.atlas), image(world.map_png), image(world.vents_png)]);
+  return { world, items: items.items, recipes: items.recipes, sprites, atlas, mapImage, ventsImage, texts, speech };
 }
 
 /* Texte d'une section de data_<lang>.dat ; "#" marque un saut de ligne. */

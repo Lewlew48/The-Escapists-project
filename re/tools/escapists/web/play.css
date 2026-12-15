@@ -110,7 +110,7 @@ html, body {
   bottom: 150px;
   z-index: 3;
   display: none;
-  grid-template-columns: repeat(5, 42px);
+  grid-template-columns: repeat(6, 42px);
   grid-template-rows: repeat(2, 42px);
   gap: 6px;
 }
@@ -136,6 +136,30 @@ html, body {
 .touch .craft { grid-column: 4; grid-row: 2; }
 .touch .me { grid-column: 5; grid-row: 2; }
 .touch .drop { grid-column: 1; grid-row: 1; }
+.touch .carry { grid-column: 6; grid-row: 1; }
+.bar-slots [data-weapon] { border-style: dashed; }
+
+/* Encart du didacticiel ([Tut] de data_<lang>.dat), comme la boite jaune du jeu. */
+.tut {
+  position: fixed;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(560px, calc(100vw - 24px));
+  background: #f4e7a1;
+  color: #2a1d05;
+  border: 3px solid #2a1d05;
+  border-radius: 4px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .35);
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.tut p { margin: 0; }
+.tut.flash { animation: tut-flash .45s steps(2) 4; }
+@keyframes tut-flash { 50% { background: #fff8cf; border-color: #c0392b; } }
 
 @media (pointer: coarse), (max-width: 900px) {
   .touch { display: grid; }

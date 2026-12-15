@@ -12,6 +12,7 @@ import { POCKETS, DESK_SLOTS, craft, give, hasAny, makeItem } from "./crafting.j
 import * as R from "./rules.js";
 import { bfs, follow, lineOfSight, npcZone, randomTileIn, tileOf } from "./npc.js";
 import { makeUI } from "./ui.js";
+import { makeTutorial, TUTORIAL } from "./tutorial.js";
 
 const TILE = R.TILE;
 const ZOOM = 2;
@@ -27,7 +28,10 @@ const mapName = (new URLSearchParams(location.search).get("map") || "tutorial").
 const keys = new Set();
 const game = { paused: true, actions: {}, say };
 
-let D, world, solid, props, doors, loot, itemsById, text, speak, sprites, ui;
+let D, world, solid, vents, props, doors, loot, itemsById, text, speak, sprites, ui;
+let tut = null;          // didacticiel (frame « tutorial » de l'exe) ou null
+let climb = 0;           // temps passe a pousser contre un bureau avant d'y monter
+let climbed = false;     // on vient de monter : relacher la direction avant de redescendre
 let state = null;
 let npcs = [];
 let work = {};
@@ -78,11 +82,24 @@ function nextTo(prop) {
 
 /* --- collision ------------------------------------------------------------- */
 
+const MOVABLE = new Set(["PERSONAL_DESK", "FORCED_PRISONER_DESK"]);
+
+function deskAt(tx, ty) {
+  return props.find((prop) => MOVABLE.has(prop.name) && !prop.carried && prop.x === tx && prop.y === ty);
+}
+
+function canOpenDoor(door) {
+  if (tut) return door.name === "TUT_DOOR_OUTSIDE" && Boolean(state.outfit && state.outfit.id === 3);
+  return R.canOpen(door, state);
+}
+
 function solidAt(tx, ty) {
   if (ty < 0 || ty >= solid.length || tx < 0 || tx >= solid[0].length) return 1;
   if (state && state.underground) return state.tunnels[keyOf(tx, ty)] ? 0 : 1;
+  if (state && state.vents) return vents[ty] && vents[ty][tx] === "1" ? 0 : 1;
   const door = doors.get(keyOf(tx, ty));
-  if (door) return R.canOpen(door, state) ? 0 : 1;
+  if (door) return canOpenDoor(door) ? 0 : 1;
+  if (state && deskAt(tx, ty)) return 1;
   if (state && state.broken[keyOf(tx, ty)]) return 0;
   return solid[ty][tx];
 }
@@ -108,13 +125,30 @@ function newGame(name, look) {
     inv: new Array(POCKETS).fill(null), selected: 0, outfit: makeItem(4),
     containers: {}, broken: {}, tunnels: {}, entrances: {}, ground: [],
     job, jobCount: 0, underground: false, unbraced: 0, favour: null, refilled: 0,
+    weapon: null, vents: false, onDesk: null, carrying: null, openVents: {}, moved: {}, flags: {},
   };
   refill();
+  if (tut) tut.setup(state, props);
+}
+
+/* Champs ajoutes apres les premieres sauvegardes. */
+function upgrade(saved) {
+  return { weapon: null, vents: false, onDesk: null, carrying: null, openVents: {}, moved: {}, flags: {}, ...saved };
+}
+
+/* Position courante des bureaux deplaces (state.moved, par identifiant). */
+function placeProps() {
+  for (const prop of props) {
+    const at = state.moved[prop.uid];
+    prop.x = at ? at[0] : prop.home[0];
+    prop.y = at ? at[1] : prop.home[1];
+    prop.carried = state.carrying === prop.uid;
+  }
 }
 
 function refill() {
   for (const prop of props) {
-    const key = keyOf(prop.x, prop.y);
+    const key = prop.uid;
     if (prop.name === "PERSONAL_DESK") {
       state.containers[key] = R.pickMany(loot.desk, Math.floor(Math.random() * 4)).map(makeItem);
     } else if (prop.name === "PRISONER_STASH") {
@@ -133,6 +167,10 @@ function refill() {
 }
 
 function spawnNpcs() {
+  if (tut) {
+    npcs = tut.npcs();
+    return;
+  }
   const cells = Object.keys(world.zones).filter((name) => name.startsWith("Cells") && world.zones[name]);
   npcs = world.npcs.map((spawn, index) => {
     const guard = spawn.kind === "guard";
@@ -152,6 +190,7 @@ function spawnNpcs() {
 }
 
 function save() {
+  if (tut) return;
   try {
     localStorage.setItem(SAVE_PREFIX + mapName, JSON.stringify(state));
   } catch (error) {
@@ -160,6 +199,7 @@ function save() {
 }
 
 function loadSave() {
+  if (tut) return null;
   try {
     const raw = localStorage.getItem(SAVE_PREFIX + mapName);
     return raw ? JSON.parse(raw) : null;
@@ -172,13 +212,14 @@ function loadSave() {
 
 function guardsSee() {
   const me = playerTile();
-  if (state.underground) return false;
+  if (state.underground || state.vents) return false;
   return npcs.some((npc) => npc.kind === "guard" && !npc.ko &&
     Math.hypot(npc.x - state.player.x, npc.y - state.player.y) < 7 * TILE &&
     lineOfSight(solid, tileOf(npc), me));
 }
 
 function raiseHeat(amount, line) {
+  if (tut) return;
   const before = state.stats.heat;
   state.stats.heat = clamp(state.stats.heat + amount, 0, 100);
   if (line && before < 99 && state.stats.heat >= 99) bubbleNearestGuard(speak("Guards_Heat") || line);
@@ -205,9 +246,9 @@ function onRoutineChange(before, now) {
   if (R.isRollcall(state.minutes)) bubbleNearestGuard(speak("Rollcall_Commence_MinSec"));
   if (before && [2, 12, 13].includes(before.key) && Math.random() < 0.3) {
     const desk = propsNamed("FORCED_PRISONER_DESK")[0];
-    const items = desk && state.containers[keyOf(desk.x, desk.y)];
+    const items = desk && state.containers[desk.uid];
     if (items && items.some((slot) => item(slot.id).illegal)) {
-      state.containers[keyOf(desk.x, desk.y)] = items.filter((slot) => !item(slot.id).illegal);
+      state.containers[desk.uid] = items.filter((slot) => !item(slot.id).illegal);
       raiseHeat(30);
       say(text("Caught", 14));
     }
@@ -237,6 +278,10 @@ function caught(reason) {
 }
 
 function knockedOut() {
+  if (tut) {
+    state.stats.health = 30;
+    return;
+  }
   const bed = propsNamed("MEDICAL_BED")[0] || propsNamed("FORCED_PRISONER_BED")[0];
   state.inv = state.inv.map((slot) => (slot && item(slot.id).illegal ? null : slot));
   state.stats.money = Math.floor(state.stats.money * 0.9);
@@ -257,6 +302,14 @@ function escaped() {
 }
 
 /* --- actions --------------------------------------------------------------- */
+
+/* Grille d'aeration au-dessus ou a cote d'une case (bureau sur lequel on est monte). */
+function ventNear(at) {
+  for (const vent of world.vent_objects) {
+    if (Math.abs(vent.x - at.x) + Math.abs(vent.y - at.y) <= 1) return { ...vent, key: keyOf(vent.x, vent.y) };
+  }
+  return null;
+}
 
 function facingTile() {
   const t = playerTile();
@@ -325,11 +378,31 @@ function useSelected() {
     return;
   }
 
+  if (it.weapon && !it.chipping && !it.cutting && !it.digging) {
+    state.inv[index] = state.weapon;
+    state.weapon = slot;
+    say(it.name);
+    return;
+  }
+
+  /* Grille d'aeration : depuis un bureau, avec un objet « Unscrewing » (tournevis). */
+  const vent = state.onDesk && ventNear(state.onDesk);
+  if (vent && !state.openVents[vent.key]) {
+    if (!it.unscrewing) return say(text("Misc", 5));
+    state.flags.unscrewing = true;
+    toolWork(index, it.unscrewing * 8, "v" + vent.key, 3, () => {
+      state.openVents[vent.key] = 1;
+      say(text("Hovers", 43));
+    });
+    return;
+  }
+
   const target = facingTile();
   const key = keyOf(target.x, target.y);
 
   if (state.underground) {
     if (!it.digging) return say(text("Misc", 5));
+    state.flags.digging = true;
     if (state.tunnels[key]) return say(text("Misc", 10));
     if (state.unbraced >= BRACE_EVERY) {
       const brace = state.inv.findIndex((s) => s && s.id === 72);
@@ -367,22 +440,63 @@ function useSelected() {
 }
 
 function attack() {
-  if (cooldown > 0 || state.underground || tired()) return;
+  if (cooldown > 0 || state.underground || state.vents || state.onDesk || tired()) return;
   const target = npcs.find((npc) => !npc.ko && Math.hypot(npc.x - state.player.x, npc.y - state.player.y) < 22);
   cooldown = 0.45;
   state.stats.fatigue = clamp(state.stats.fatigue + 2, 0, 100);
   if (!target) return;
-  const weapon = state.inv[state.selected] && item(state.inv[state.selected].id).weapon;
+  /* Arme equipee (emplacement Weapon du profil), sinon objet en main. */
+  const held = state.weapon ? null : state.inv[state.selected];
+  const weapon = state.weapon ? item(state.weapon.id).weapon : held && item(held.id).weapon;
   target.health -= 6 + state.stats.strength / 8 + (weapon || 0) * 6;
   target.hostile = 40;
-  if (weapon) wear(state.selected);
+  if (state.weapon) {
+    state.weapon.dur -= item(state.weapon.id).decay || 0;
+    if (state.weapon.dur <= 0) state.weapon = null;
+  } else if (weapon) {
+    wear(state.selected);
+  }
   target.bubble = { text: speak("Attacked"), until: performance.now() + 2000 };
   if (target.kind === "guard") raiseHeat(100, speak("Guards_Halt"));
   if (target.health <= 0) {
-    target.ko = 90;
+    target.ko = tut ? Infinity : 90;
     target.hostile = 0;
     target.path = null;
   }
+}
+
+/* Porter / poser un bureau (clic droit dans le jeu, groupes Build_Desk). */
+function carryableDesk() {
+  const t = playerTile();
+  const f = facingTile();
+  for (const at of [f, t, { x: t.x + 1, y: t.y }, { x: t.x - 1, y: t.y }, { x: t.x, y: t.y + 1 }, { x: t.x, y: t.y - 1 }]) {
+    const desk = deskAt(at.x, at.y);
+    if (desk) return desk;
+  }
+  return null;
+}
+
+function carry() {
+  if (state.underground || state.vents || state.onDesk || cooldown > 0) return;
+  if (state.carrying) {
+    const desk = props.find((prop) => prop.uid === state.carrying);
+    const f = facingTile();
+    const key = keyOf(f.x, f.y);
+    if (solidAt(f.x, f.y) || doors.has(key) || props.some((prop) => !prop.carried && prop.x === f.x && prop.y === f.y &&
+        !prop.name.startsWith("DOOR_") && prop.name !== "LIGHT")) {
+      return say(text("Misc", 10));
+    }
+    state.carrying = null;
+    state.moved[desk.uid] = [f.x, f.y];
+    placeProps();
+    cooldown = 0.25;
+    return;
+  }
+  const desk = carryableDesk();
+  if (!desk) return;
+  state.carrying = desk.uid;
+  placeProps();
+  cooldown = 0.25;
 }
 
 function dropSelected() {
@@ -417,6 +531,20 @@ function targets() {
   const px = state.player.x;
   const py = state.player.y - 6;
   const list = [];
+  if (state.vents) {
+    for (const vent of world.vent_objects) {
+      const dist = Math.hypot(vent.x * TILE + 8 - px, vent.y * TILE + 8 - py);
+      if (dist < 14) list.push({ kind: "ventExit", ref: vent, dist, label: text("Hovers", 43) + " ↓" });
+    }
+    list.sort((a, b) => a.dist - b.dist);
+    return list[0] || null;
+  }
+  if (state.onDesk) {
+    const vent = ventNear(state.onDesk);
+    if (!vent) return null;
+    if (state.openVents[vent.key]) return { kind: "ventEnter", ref: vent, dist: 0, label: text("Hovers", 43) + " ↑" };
+    return { kind: "info", dist: 0, label: text("Hovers", 57) + " (F)" };
+  }
   for (const g of state.ground) {
     if (Boolean(g.under) === state.underground && Math.hypot(g.x - px, g.y - py) < 16) {
       list.push({ kind: "ground", ref: g, dist: 0, label: item(g.id).name });
@@ -431,10 +559,10 @@ function targets() {
   if (!state.underground) {
     for (const npc of npcs) {
       const dist = Math.hypot(npc.x - px, npc.y - 8 - py);
-      if (dist < 22) list.push({ kind: "npc", ref: npc, dist: dist - 10, label: npc.kind === "guard" ? "Gardien" : "Détenu" });
+      if (dist < 22) list.push({ kind: "npc", ref: npc, dist: dist - 10, label: npc.name || (npc.kind === "guard" ? "Gardien" : "Détenu") });
     }
     for (const prop of props) {
-      if (prop.name.startsWith("DOOR_") || prop.name === "LIGHT") continue;
+      if (prop.name.startsWith("DOOR_") || prop.name.startsWith("TUT_") || prop.name === "LIGHT") continue;
       const dist = Math.hypot(prop.x * TILE + TILE / 2 - px, prop.y * TILE + TILE / 2 - py);
       if (dist < 24) list.push({ kind: "prop", ref: prop, dist: dist + 4, label: propLabel(prop.name) });
     }
@@ -446,6 +574,16 @@ function targets() {
 function interact() {
   const target = targets();
   if (!target || cooldown > 0) return;
+  if (target.kind === "info") return;
+  if (target.kind === "ventEnter") {
+    Object.assign(state.player, { x: target.ref.x * TILE + 8, y: target.ref.y * TILE + TILE - 2 });
+    state.onDesk = null;
+    state.vents = true;
+    state.flags.ventIn = target.ref.key;
+    cooldown = 0.3;
+    return;
+  }
+  if (target.kind === "ventExit") return leaveVents(target.ref);
   if (target.kind === "ground") {
     if (!give(state.inv, target.ref.id)) return say(text("Misc", 7));
     state.inv[state.inv.findIndex((s) => s && s.id === target.ref.id && s.dur === 100)].dur = target.ref.dur;
@@ -460,6 +598,20 @@ function interact() {
   if (target.kind === "digup") return digUp();
   if (target.kind === "npc") return talk(target.ref);
   usePropObject(target.ref);
+}
+
+/* Sortir des gaines par une grille : on la retire et on descend dessous. */
+function leaveVents(vent) {
+  state.openVents[keyOf(vent.x, vent.y)] = 1;
+  state.vents = false;
+  let spot = { x: vent.x, y: vent.y };
+  if (solidAt(spot.x, spot.y)) {
+    spot = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]].map(([dx, dy]) => ({ x: vent.x + dx, y: vent.y + dy }))
+      .find((at) => !solidAt(at.x, at.y)) || spot;
+  }
+  Object.assign(state.player, { x: spot.x * TILE + 8, y: spot.y * TILE + TILE - 2, dir: "down" });
+  if (keyOf(vent.x, vent.y) !== state.flags.ventIn) state.flags.leftVents = true;
+  cooldown = 0.3;
 }
 
 function digUp() {
@@ -483,6 +635,10 @@ function talk(npc) {
   }
   if (npc.kind === "guard") {
     npc.bubble = { text: speak("Guard_Talk"), until: performance.now() + 2600 };
+    return;
+  }
+  if (npc.merchant) {
+    ui.shop(npc.name, npc.offers, state);
     return;
   }
   const options = [];
@@ -513,7 +669,7 @@ function talk(npc) {
 
 function usePropObject(prop) {
   const name = prop.name;
-  const key = keyOf(prop.x, prop.y);
+  const key = prop.uid;
   const s = state.stats;
   const job = state.job && R.JOBS[state.job];
   const working = job && R.isWork(state.minutes);
@@ -639,6 +795,25 @@ game.actions = {
     state.selected = index;
     ui.renderBar(state);
   },
+  removeWeapon() {
+    if (!state.weapon) return;
+    if (!give(state.inv, state.weapon.id)) return say(text("Misc", 7));
+    state.inv[state.inv.findIndex((s) => s && s.id === state.weapon.id && s.dur === 100)].dur = state.weapon.dur;
+    state.weapon = null;
+  },
+  equip(index) {
+    const slot = state.inv[index];
+    if (!slot) return;
+    const it = item(slot.id);
+    if (it.outfit) {
+      state.inv[index] = state.outfit;
+      state.outfit = slot;
+    } else if (it.weapon) {
+      state.inv[index] = state.weapon;
+      state.weapon = slot;
+    }
+    ui.renderBar(state);
+  },
   removeOutfit() {
     if (!state.outfit) return;
     if (!give(state.inv, state.outfit.id)) return say(text("Misc", 7));
@@ -706,10 +881,71 @@ function updateNpc(npc, dt) {
   }
 }
 
+/* Deplacement du joueur : murs, bureaux (on y monte en poussant contre), gaines. */
+function move(dt) {
+  const s = state.stats;
+  const p = state.player;
+  const dx = axis("ArrowRight", "ArrowLeft") + axis("KeyD", "KeyA");
+  const dy = axis("ArrowDown", "ArrowUp") + axis("KeyS", "KeyW");
+  if (!dx && !dy) {
+    climb = 0;
+    climbed = false;
+    return;
+  }
+  p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+  p.step += dt * 7;
+
+  if (state.onDesk) {
+    if (climbed) return;
+    climb += dt;
+    if (climb < 0.2) return;
+    const f = facingTile();
+    if (solidAt(f.x, f.y)) return;
+    state.onDesk = null;
+    climb = 0;
+    Object.assign(p, { x: f.x * TILE + 8, y: f.y * TILE + TILE - 2 });
+    return;
+  }
+
+  const length = Math.hypot(dx, dy);
+  const step = (58 + s.speed * 0.5) * (s.fatigue >= 100 ? 0.6 : 1) * dt;
+  const moveX = (dx / length) * step;
+  const moveY = (dy / length) * step;
+  const freeX = !blocked(p.x + moveX, p.y);
+  const freeY = !blocked(p.x, p.y + moveY);
+  if (freeX) p.x += moveX;
+  if (freeY) p.y += moveY;
+
+  const desk = !state.underground && !state.vents && !state.carrying && (!freeX || !freeY) && deskAt(facingTile().x, facingTile().y);
+  if (!desk) {
+    climb = 0;
+    return;
+  }
+  climb += dt;
+  if (climb < 0.3) return;
+  climb = 0;
+  climbed = true;
+  state.onDesk = { x: desk.x, y: desk.y, uid: desk.uid };
+  Object.assign(p, { x: desk.x * TILE + 8, y: desk.y * TILE + TILE - 2 });
+}
+
 function update(dt) {
   if (game.paused || ended) return;
   const s = state.stats;
   const p = state.player;
+
+  if (tut) {
+    move(dt);
+    cooldown = Math.max(0, cooldown - dt);
+    s.health = clamp(s.health + dt * 0.03, 0, 100);
+    for (const npc of npcs) updateNpc(npc, dt);
+    tut.update(state, npcs);
+    if (toastUntil && performance.now() > toastUntil) {
+      $("toast").classList.remove("on");
+      toastUntil = 0;
+    }
+    return;
+  }
 
   state.minutes += dt;
   if (state.minutes >= 1440) {
@@ -726,18 +962,7 @@ function update(dt) {
     lastRoutine = routine;
   }
 
-  const dx = axis("ArrowRight", "ArrowLeft") + axis("KeyD", "KeyA");
-  const dy = axis("ArrowDown", "ArrowUp") + axis("KeyS", "KeyW");
-  if (dx || dy) {
-    const length = Math.hypot(dx, dy);
-    const step = (58 + s.speed * 0.5) * (s.fatigue >= 100 ? 0.6 : 1) * dt;
-    const moveX = (dx / length) * step;
-    const moveY = (dy / length) * step;
-    if (!blocked(p.x + moveX, p.y)) p.x += moveX;
-    if (!blocked(p.x, p.y + moveY)) p.y += moveY;
-    p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
-    p.step += dt * 7;
-  }
+  move(dt);
 
   seen = guardsSee();
   s.health = clamp(s.health + dt * 0.03, 0, 100);
@@ -789,7 +1014,7 @@ function update(dt) {
   for (const npc of npcs) updateNpc(npc, dt);
 
   const perimeter = world.perimeter;
-  if (!state.underground && (here.x < perimeter[0] || here.x > perimeter[2] || here.y < perimeter[1] || here.y > perimeter[3])) {
+  if (!state.underground && !state.vents && (here.x < perimeter[0] || here.x > perimeter[2] || here.y < perimeter[1] || here.y > perimeter[3])) {
     escaped();
   }
 
@@ -817,10 +1042,15 @@ function drawDoor(door) {
   const x = door.x * TILE;
   const y = door.y * TILE;
   const near = Math.hypot(x + 8 - state.player.x, y + 8 - state.player.y) < 20;
-  const open = R.canOpen(door, state);
+  const open = canOpenDoor(door);
   if (open && near) {
     ctx.fillStyle = "rgba(0,0,0,.3)";
     ctx.fillRect(x + 2, y + 13, TILE - 4, 3);
+    return;
+  }
+  const sprite = { DOOR_GENERAL: "Door - Cell", DOOR_GENERAL_OUTSIDE: "Door - Cell", TUT_DOOR_OUTSIDE: "Door - Outside" }[door.name];
+  if (sprite) {
+    sprites.drawAnim(ctx, sprite, 0, open ? 16 : 0, 0, x, y);
     return;
   }
   ctx.fillStyle = "#3a2410";
@@ -863,6 +1093,9 @@ function draw() {
   ctx.setTransform(scale, 0, 0, scale, -camX * scale, -camY * scale);
   ctx.imageSmoothingEnabled = false;
 
+  const view = [Math.floor(camX / TILE), Math.floor(camY / TILE), Math.ceil((camX + viewW) / TILE), Math.ceil((camY + viewH) / TILE)];
+  const now = performance.now();
+
   if (state.underground) {
     ctx.fillStyle = "#2b1d12";
     ctx.fillRect(0, 0, mapW, mapH);
@@ -872,7 +1105,7 @@ function draw() {
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
     }
   } else {
-    ctx.drawImage(D.mapImage, 0, 0);
+    ctx.drawImage(state.vents || state.onDesk ? D.ventsImage : D.mapImage, 0, 0);
     for (const [key, kind] of Object.entries(state.broken)) {
       const [x, y] = key.split(",").map(Number);
       ctx.fillStyle = kind === "fence" ? "rgba(70,110,40,.85)" : "#1b120b";
@@ -880,16 +1113,31 @@ function draw() {
     }
     for (const key of Object.keys(state.entrances)) {
       const [x, y] = key.split(",").map(Number);
-      ctx.fillStyle = "#120c07";
-      ctx.beginPath();
-      ctx.ellipse(x * TILE + 8, y * TILE + 9, 6, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
+      sprites.drawAnim(ctx, "Dig Hole", 0, 0, 0, x * TILE + 8, y * TILE + 8);
     }
-    for (const prop of props) if (doors.has(keyOf(prop.x, prop.y)) && prop.name.startsWith("DOOR_")) drawDoor(prop);
+    drawProps();
+    for (const vent of world.vent_objects) {
+      const open = state.openVents[keyOf(vent.x, vent.y)];
+      sprites.drawAnim(ctx, "Vent Cover", open ? 1 : 0, 0, 0, vent.x * TILE, vent.y * TILE);
+    }
+    /* Couche superieure (sur un bureau ou dans les gaines) : parois des gaines
+       sombres ; dans les gaines, tout le reste est dans l'ombre. */
+    if (state.vents || state.onDesk) {
+      for (let y = view[1]; y <= view[3]; y += 1) {
+        const row = vents[y];
+        if (!row) continue;
+        for (let x = view[0]; x <= view[2]; x += 1) {
+          if (row[x] === "2") ctx.fillStyle = "rgba(28,30,34,.9)";
+          else if (row[x] === "0" && state.vents) ctx.fillStyle = "rgba(0,0,0,.72)";
+          else continue;
+          ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
+      }
+    }
   }
 
   for (const [key, value] of Object.entries(work)) {
-    const match = key.match(/^(?:d|u|up)?(-?\d+),(-?\d+)$/);
+    const match = key.match(/^(?:d|u|up|v)?(-?\d+),(-?\d+)$/);
     if (!match) continue;
     ctx.fillStyle = "rgba(0,0,0," + (0.15 + value / 250) + ")";
     ctx.fillRect(Number(match[1]) * TILE + 4, Number(match[2]) * TILE + 4, TILE - 8, TILE - 8);
@@ -897,25 +1145,84 @@ function draw() {
 
   for (const g of state.ground) if (Boolean(g.under) === state.underground) sprites.drawItem(ctx, g.id, g.x, g.y);
 
-  const people = state.underground ? [] : npcs.slice();
+  const marks = tut ? tut.marks(state, npcs) : null;
+  if (marks && marks.ghost && Math.floor(now / 400) % 2) {
+    sprites.drawAnim(ctx, "TutArrow 2", 2, 0, Math.floor(now / 400), marks.ghost.x, marks.ghost.y);
+  }
+
+  const people = state.underground || state.vents ? [] : npcs.slice();
   people.push({ player: true, y: p.y });
   people.sort((a, b) => a.y - b.y);
   for (const who of people) {
     if (who.player) {
+      const lift = state.onDesk ? 6 : 0;
       sprites.drawCharacter(ctx, "Player_" + state.look, outfitSprite(state.outfit && state.outfit.id),
-        p.dir, keys.size ? p.step : 0, p.x, p.y);
+        p.dir, keys.size ? p.step : 0, p.x, p.y - lift);
+      if (state.carrying) sprites.drawAnim(ctx, "Desks", 0, 24, 0, p.x - 8, p.y - 30);
     } else {
       sprites.drawCharacter(ctx, who.body, who.outfit, who.dir, who.path && who.path.length ? who.step : 0,
         who.x, who.y, who.ko ? 0.45 : 1);
+      if (who.merchant && who.offers.length && Math.floor(now / 350) % 2) drawBag(who.x, who.y - 26);
     }
   }
 
+  if (marks && marks.arrow) {
+    const bob = Math.round(Math.sin(now / 150) * 2);
+    sprites.drawAnim(ctx, "TutArrow", 0, 24, Math.floor(now / 120), marks.arrow.x, marks.arrow.y - 10 + bob);
+  }
+  if (marks && marks.dest && Math.hypot(marks.dest.x - p.x, marks.dest.y - p.y) > 50) {
+    const angle = Math.atan2(marks.dest.y - p.y, marks.dest.x - p.x);
+    ctx.save();
+    ctx.translate(p.x + Math.cos(angle) * 22, p.y - 8 + Math.sin(angle) * 22);
+    ctx.rotate(angle);
+    sprites.drawAnim(ctx, "Dest Arrow", 0, 0, Math.floor(now / 120), 0, 0, true);
+    ctx.restore();
+  }
+
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (R.isLightsOut(state.minutes) && !state.underground) {
+  if (!tut && R.isLightsOut(state.minutes) && !state.underground) {
     ctx.fillStyle = "rgba(5,10,35,.42)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  if (!state.underground) for (const npc of npcs) drawBubble(npc, camX, camY, scale);
+  /* Sous terre il fait noir : halo autour du joueur (Underground_Lighting). */
+  if (state.underground) {
+    const cx = (p.x - camX) * scale;
+    const cy = (p.y - 8 - camY) * scale;
+    const glow = ctx.createRadialGradient(cx, cy, 20 * scale, cx, cy, 70 * scale);
+    glow.addColorStop(0, "rgba(0,0,0,0)");
+    glow.addColorStop(1, "rgba(0,0,0,.92)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  if (!state.underground && !state.vents) for (const npc of npcs) drawBubble(npc, camX, camY, scale);
+}
+
+/* Objets poses de la carte, avec leurs sprites de l'executable. */
+const PROP_SPRITES = {
+  PERSONAL_DESK: ["Desks", 0, 24], FORCED_PRISONER_DESK: ["Desks", 0, 24],
+  FORCED_PRISONER_BED: ["Bed - Player", 0, 24], BED: ["Bed - NPC", 1, 24],
+  TOILET: ["Toilet 2", 0, 24],
+};
+
+function drawProps() {
+  for (const prop of props) {
+    if (prop.carried) continue;
+    if (prop.name.startsWith("DOOR_") && doors.has(keyOf(prop.x, prop.y))) {
+      drawDoor(prop);
+      continue;
+    }
+    const sprite = PROP_SPRITES[prop.name];
+    if (sprite) sprites.drawAnim(ctx, sprite[0], sprite[1], sprite[2], 0, prop.x * TILE, prop.y * TILE);
+  }
+}
+
+/* Sac jaune clignotant : le detenu a des objets a vendre. */
+function drawBag(x, y) {
+  ctx.fillStyle = "#1a1206";
+  ctx.fillRect(x - 4, y - 4, 9, 8);
+  ctx.fillStyle = "#f2c230";
+  ctx.fillRect(x - 3, y - 3, 7, 6);
+  ctx.fillRect(x - 1, y - 5, 3, 2);
 }
 
 /* --- interface ------------------------------------------------------------- */
@@ -934,6 +1241,8 @@ const ZONE_NAMES = {
 
 function currentZone() {
   if (state.underground) return text("Action", 2).replace("...", "");
+  if (state.vents) return text("Hovers", 43);
+  if (inZone("YourCell") && tut) return ZONE_NAMES.YourCell;
   for (const name of Object.keys(world.zones)) {
     if (!inZone(name)) continue;
     if (name.startsWith("Cells")) return "Cellules";
@@ -952,12 +1261,12 @@ let barKey = "";
 
 function hud() {
   const s = state.stats;
-  $("day").textContent = text("Routines", 14) + " " + state.day;
+  $("day").textContent = tut ? text("Title_Play", 18) : text("Routines", 14) + " " + state.day;
   $("time").textContent = hhmm(state.minutes);
   $("where").textContent = currentZone();
   const routine = R.routineAt(state.minutes);
   const quota = state.job && R.isWork(state.minutes) ? " · " + text("Misc", 12) + " " + state.jobCount + "/" + R.QUOTA : "";
-  $("activity").textContent = text("Routines", routine.key) + quota;
+  $("activity").textContent = tut ? "" : text("Routines", routine.key) + quota;
   $("stats").innerHTML =
     '<div class="money">' + text("HUD", 1) + " <b>$" + s.money + "</b></div>" +
     bar(text("HUD", 2), s.heat, "heat") + bar(text("HUD", 3), s.health, "health") +
@@ -965,13 +1274,14 @@ function hud() {
     '<div class="mini">' + text("Stats", 1).slice(0, 3) + " " + Math.round(s.strength) + " · " +
     text("Stats", 2).slice(0, 3) + " " + Math.round(s.speed) + " · " + text("Stats", 3).slice(0, 3) + " " +
     Math.round(s.intellect) + "</div>";
-  const key = JSON.stringify([state.inv, state.outfit, state.selected]);
+  const key = JSON.stringify([state.inv, state.outfit, state.weapon, state.selected]);
   if (key !== barKey) {
     barKey = key;
     ui.renderBar(state);
   }
   const target = targets();
-  $("prompt").textContent = target ? "E — " + target.label : "";
+  const desk = state.carrying ? "R — poser le bureau" : !state.onDesk && !state.vents && !state.underground && carryableDesk() ? "R — porter le bureau" : "";
+  $("prompt").textContent = [target ? "E — " + target.label : "", desk].filter(Boolean).join(" · ");
 }
 
 function loop(now) {
@@ -986,6 +1296,7 @@ function loop(now) {
 /* --- ecran de depart ------------------------------------------------------- */
 
 function startScreen() {
+  if (tut) return tutorialScreen();
   const saved = loadSave();
   let look = saved ? saved.look : 0;
   $("prison-name").textContent = world.info.MapName || mapName;
@@ -1018,8 +1329,41 @@ function startScreen() {
     ui.renderBar(state);
     say(text("Routines", R.routineAt(state.minutes).key));
   };
-  $("continue").onclick = () => { state = saved; begin(); };
-  $("new-game").onclick = () => { newGame(name.value.trim() || "Détenu", look); begin(); };
+  $("continue").onclick = () => { state = upgrade(saved); placeProps(); begin(); };
+  $("new-game").onclick = () => { newGame(name.value.trim() || "Détenu", look); placeProps(); begin(); };
+}
+
+/* Didacticiel : comme « Didacticiel » sur l'ecran titre, pas de lettre du directeur. */
+function tutorialScreen() {
+  $("prison-name").textContent = text("Tut", 1);
+  $("warden").textContent = "";
+  $("letter").textContent = "";
+  $("continue").hidden = true;
+  $("new-game").textContent = text("Title_Play", 15) || "Démarrer";
+  let look = 0;
+  const looks = $("looks");
+  looks.innerHTML = "";
+  for (let n = 0; n < PLAYER_LOOKS; n += 1) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", n === look ? "true" : "false");
+    button.setAttribute("aria-label", "Apparence " + (n + 1));
+    button.appendChild(sprites.portrait("Player_" + n, "Outfit - Inmate", 3));
+    button.onclick = () => {
+      look = n;
+      for (const other of looks.children) other.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+    };
+    looks.appendChild(button);
+  }
+  $("new-game").onclick = () => {
+    newGame($("player-name").value.trim() || "Détenu", look);
+    placeProps();
+    $("start").hidden = true;
+    spawnNpcs();
+    game.paused = false;
+    ui.renderBar(state);
+  };
 }
 
 game.portrait = () => sprites.portrait("Player_" + state.look, outfitSprite(state.outfit && state.outfit.id), 4);
@@ -1031,6 +1375,7 @@ const ACTIONS = {
   KeyF: useSelected,
   Space: attack,
   KeyX: dropSelected,
+  KeyR: carry,
   KeyC: () => ui.crafting(state, D.recipes),
   KeyI: () => ui.profile(state, state.job ? text("Jobs", R.JOBS[state.job].label) : text("Jobs", 11)),
 };
@@ -1091,8 +1436,17 @@ async function boot() {
   sprites = makeSprites(D.sprites, D.atlas);
   Object.assign(game, { sprites, itemsById, text });
   ui = makeUI(game);
-  props = world.objects.map((object) => ({ ...object }));
-  doors = new Map(props.filter((prop) => prop.name.startsWith("DOOR_")).map((prop) => [keyOf(prop.x, prop.y), prop]));
+  vents = world.vents || [];
+  props = world.objects.map((object) => ({ ...object, uid: keyOf(object.x, object.y), home: [object.x, object.y] }));
+  if (world.tutorial) {
+    game.ui = ui;
+    tut = makeTutorial(game);
+    for (const at of TUTORIAL.outsideDoors) {
+      props.push({ x: at.x, y: at.y, name: "TUT_DOOR_OUTSIDE", uid: keyOf(at.x, at.y), home: [at.x, at.y] });
+    }
+  }
+  doors = new Map(props.filter((prop) => prop.name.startsWith("DOOR_") || prop.name === "TUT_DOOR_OUTSIDE")
+    .map((prop) => [keyOf(prop.x, prop.y), prop]));
   loot = R.lootTables(D.items, world.info.Tileset || "perks");
   $("prison").textContent = world.info.MapName || mapName;
   state = null;
@@ -1104,8 +1458,8 @@ async function boot() {
 
 // Point d'entree des verifications automatiques du builder.
 window.__jeu = {
-  get state() { return state; }, get npcs() { return npcs; }, recipes: () => D.recipes,
-  interact, useSelected, targets, act,
+  get state() { return state; }, get npcs() { return npcs; }, get props() { return props; },
+  recipes: () => D.recipes, interact, useSelected, targets, act, carry, attack,
 };
 
 boot();

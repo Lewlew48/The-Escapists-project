@@ -37,8 +37,9 @@ export function makeUI(game) {
   function renderBar(state) {
     const pockets = state.inv.map((slot, index) =>
       slotHtml(slot, 'data-slot="' + index + '"' + (index === state.selected ? ' aria-pressed="true"' : ""))).join("");
-    const outfit = slotHtml(state.outfit, 'data-outfit="1" class-extra');
-    $("bar").innerHTML = pockets + '<span class="sep"></span>' + outfit.replace("class-extra", "");
+    const outfit = slotHtml(state.outfit, 'data-outfit="1" aria-label="Tenue"');
+    const weapon = slotHtml(state.weapon, 'data-weapon="1" aria-label="Arme"');
+    $("bar").innerHTML = pockets + '<span class="sep"></span>' + weapon + outfit;
     const selected = state.inv[state.selected];
     $("held").textContent = selected ? itemName(selected.id) : "";
   }
@@ -47,6 +48,7 @@ export function makeUI(game) {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.dataset.outfit) game.actions.removeOutfit();
+    else if (button.dataset.weapon) game.actions.removeWeapon();
     else game.actions.select(Number(button.dataset.slot));
   });
 
@@ -155,8 +157,36 @@ export function makeUI(game) {
       row(text("Stats", 3), Math.round(s.intellect)) + row(text("HUD", 1), "$" + s.money) +
       row(text("HUD", 3), Math.round(s.health)) + row(text("HUD", 4), Math.round(s.fatigue)) +
       row(text("HUD", 2), Math.round(s.heat) + "%") + row("Emploi", escapeHtml(jobName)) +
-      row(text("Routines", 14), state.day) + "</table>");
+      row(text("Routines", 14), state.day) + "</table>" + '<div class="equip"></div>');
     $("panel-body").querySelector(".profile").appendChild(game.portrait());
+    /* Equipement (Flip_Into_Weapon / Flip_Into_Outfit) : clic sur un objet des
+       poches pour le porter, clic sur l'arme ou la tenue pour la retirer. */
+    const drawEquip = () => {
+      const pockets = state.inv.map((slot, index) => {
+        const it = slot && itemsById[slot.id];
+        const usable = it && (it.weapon || it.outfit);
+        return slotHtml(slot, 'data-equip="' + index + '"' + (usable ? "" : " disabled"));
+      }).join("");
+      $("panel-body").querySelector(".equip").innerHTML =
+        '<h4>Arme</h4><div class="grid">' + slotHtml(state.weapon, 'data-unequip="weapon"') + "</div>" +
+        '<h4>Tenue</h4><div class="grid">' + slotHtml(state.outfit, 'data-unequip="outfit"') + "</div>" +
+        "<h4>" + escapeHtml(text("Misc", 1, { name: state.name })) + '</h4><div class="grid">' + pockets + "</div>" +
+        '<p class="hint">Clique sur une arme ou une tenue de tes poches pour l\'équiper.</p>';
+      const portrait = $("panel-body").querySelector(".profile");
+      portrait.innerHTML = "";
+      portrait.appendChild(game.portrait());
+    };
+    drawEquip();
+    $("panel-body").onclick = (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.equip !== undefined) game.actions.equip(Number(button.dataset.equip));
+      else if (button.dataset.unequip === "weapon") game.actions.removeWeapon();
+      else if (button.dataset.unequip === "outfit") game.actions.removeOutfit();
+      else return;
+      drawEquip();
+      renderBar(state);
+    };
   }
 
   function choose(title, body, options) {

@@ -17,6 +17,8 @@ WAYPOINT_PRISONER = "AI_WP_PRISONER_GENERAL"
 # Grillage d'enceinte, commun aux atlas ``tiles_*.gif`` (verifie sur l'atlas
 # ``perks`` : 20 a 25 et 91-92 sont le grillage, 18 une grille interieure).
 PERIMETER_TILES = {20, 21, 22, 23, 24, 25, 91, 92}
+VENT_FLOOR = {26, 27}
+VENT_OBJECTS = ("VENT", "VENT_SLATS")
 
 
 def _solid_grid(game_map, game_root):
@@ -85,6 +87,26 @@ def _perimeter(game_map):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def _vents(game_map):
+    """Gaines d'aeration praticables (couche ``Vents``).
+
+    Dans les atlas, 26 et 27 sont le sol des gaines ; les autres tuiles de la
+    couche en sont les parois. Une grille (objet ``VENT`` ou ``VENT_SLATS`` du
+    niveau 2) se trouve sur une case vide entre deux parois : on l'ouvre aussi.
+    Une ligne par rangee : ``1`` praticable, ``2`` paroi, ``0`` hors gaine.
+    """
+    openings = {(obj.x, obj.y) for obj in game_map.objects
+                if obj.level == 2 and obj.name in VENT_OBJECTS}
+
+    def cell(x, y, tile):
+        if tile in VENT_FLOOR or (x, y) in openings:
+            return "1"                            # sol de gaine
+        return "2" if tile else "0"               # paroi / hors des gaines
+
+    return ["".join(cell(x, y, tile) for x, tile in enumerate(row))
+            for y, row in enumerate(game_map.layers.get("Vents") or [])]
+
+
 def build_world(game_map, game_root) -> dict:
     """Tout ce dont la page de jeu a besoin pour une carte."""
     grid = _solid_grid(game_map, game_root)
@@ -101,10 +123,17 @@ def build_world(game_map, game_root) -> dict:
         "zones": game_map.zones,
         "jobs": game_map.jobs,
         "objects": objects,
+        "vents": _vents(game_map),
+        "vent_objects": [{"x": obj.x, "y": obj.y, "name": obj.name}
+                         for obj in game_map.objects
+                         if obj.level == 2 and obj.name in VENT_OBJECTS],
+        "tutorial": game_map.is_tutorial,
         "spawn": _spawn(game_map, grid),
         "npcs": _npcs(game_map, grid),
         "map_png": "/map.png?name=%s&layer=Tiles&zones=0"
                    % game_map.filename.rsplit("/", 1)[-1][:-4],
+        "vents_png": "/map.png?name=%s&layer=Vents&zones=0"
+                     % game_map.filename.rsplit("/", 1)[-1][:-4],
     }
 
 

@@ -23,7 +23,11 @@ ITEMS = "Items_HUD"
 CHARACTERS = (["Player_%d" % index for index in range(9)] + ["Inmate"] +
               ["Inmate %d" % index for index in range(2, 12)] +
               ["Guard", "Outfit - Inmate", "Outfit - Guard", "Outfit - Overalls",
-               "Outfit - POW"])
+               "Outfit - POW"] +
+              # Objets du decor et reperes du didacticiel (frame « tutorial »).
+              ["Desks", "Bed - Player", "Bed - NPC", "Toilet 2", "Vent Cover",
+               "Door - Cell", "Door - Outside", "Dig Hole", "TutArrow",
+               "TutArrow 2", "Dest Arrow", "Icons"])
 EXE_NAMES = ("TheEscapists_eur.exe", "TheEscapists.exe")
 
 _CACHE = {}

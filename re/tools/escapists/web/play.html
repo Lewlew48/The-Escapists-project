@@ -24,10 +24,12 @@
   <p class="prompt" id="prompt"></p>
   <p class="activity" id="activity"></p>
   <div class="inventory"><div class="bar-slots" id="bar"></div><span class="held" id="held"></span></div>
-  <p class="keys">ZQSD : marcher · E : interagir · F : utiliser l'objet · Espace : frapper · 1-6 : choisir · X : poser · C : bricolage · I : profil · Échap : fermer</p>
+  <p class="keys">ZQSD : marcher · E : interagir · F : utiliser l'objet · Espace : frapper · 1-6 : choisir · X : poser · R : porter un bureau · C : bricolage · I : profil · Échap : fermer</p>
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="tut" id="tut" hidden role="status" aria-live="polite"><p></p></div>
 
 <div class="touch" id="touch">
   <button data-key="ArrowUp" aria-label="haut">▲</button>
@@ -40,6 +42,7 @@
   <button data-key="KeyC" class="craft" aria-label="bricolage">⚒</button>
   <button data-key="KeyI" class="me" aria-label="profil">☰</button>
   <button data-key="KeyX" class="drop" aria-label="poser">⤓</button>
+  <button data-key="KeyR" class="carry" aria-label="porter un bureau">R</button>
 </div>
 
 <div class="panel" id="panel" hidden>

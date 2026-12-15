@@ -48,6 +48,21 @@ export function makeSprites(desc, atlas) {
     }
   }
 
+  /* Image d'une animation quelconque (objets du decor, reperes) ; (x, y) =
+     position MMF2 de l'objet, le point chaud de l'image y est aligne.
+     ``centered`` centre l'image sur (x, y) (fleche tournee). */
+  function drawAnim(ctx, name, anim, dir, frame, x, y, centered = false) {
+    const anims = desc.characters[name];
+    const dirs = anims && (anims[anim] || Object.values(anims)[0]);
+    const frames = dirs && (dirs[dir] || Object.values(dirs)[0]);
+    if (!frames || !frames.length) return;
+    const handle = frames[Math.abs(frame) % frames.length];
+    const f = desc.frames[handle];
+    if (!f) return;
+    if (centered) ctx.drawImage(atlas, f[0], f[1], f[2], f[3], Math.round(x - f[2] / 2), Math.round(y - f[3] / 2), f[2], f[3]);
+    else drawFrame(ctx, handle, x, y);
+  }
+
   function drawItem(ctx, id, x, y) {
     const handle = desc.items[id];
     if (handle !== undefined) drawFrame(ctx, handle, x, y);
@@ -74,5 +89,5 @@ export function makeSprites(desc, atlas) {
     return canvas;
   }
 
-  return { drawCharacter, drawItem, iconStyle, portrait };
+  return { drawCharacter, drawAnim, drawItem, iconStyle, portrait };
 }
