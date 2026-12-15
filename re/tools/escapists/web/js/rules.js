@@ -1,15 +1,14 @@
-/* Regles de la prison.
+/* Horaires de la prison.
 
-   Donnees du jeu : noms des routines ([Routines] de data_<lang>.dat), zones
-   nommees de la carte, objets places, champs des objets (Illegal, Buy, Found,
-   Decay, Chipping, Cutting, Digging, Outfit, FAT, HP...).
-   Reconstruction : les horaires de la routine MinSec et les valeurs
-   numeriques (attention des gardes, fatigue, effort par coup d'outil) sont
-   dans la logique compilee de l'exe ; elles sont approchees ici. */
+   Les horaires viennent de l'execution des groupes d'evenements de la frame
+   « game » (`re/tools/escapists/logic.py`, route `/api/logic`) : heures,
+   texte de la routine, type de periode libre et verrous de portes sont lus
+   dans les vrais groupes, pas reconstruits. La table `SCHEDULE` ci-dessous ne
+   sert que de repli si l'API est absente. */
 
 export const TILE = 16;
 
-/* Routine MinSec : [heure de debut, cle [Routines], zone exigee]. */
+/* Repli : [heure de debut, cle [Routines], zone exigee]. */
 export const SCHEDULE = [
   [0, 1, "YourCell"],
   [8 * 60, 2, "Rollcall"],
@@ -26,8 +25,29 @@ export const SCHEDULE = [
   [22 * 60, 1, "YourCell"],
 ];
 
+/* Horaires executes par l'interpreteur (`/api/logic`), ou null. */
+let PERIODS = null;
+
+export function setSchedule(payload) {
+  if (!payload || !payload.periods || !payload.periods.length) return false;
+  PERIODS = payload.periods.map((row) => ({
+    start: row.from, end: row.to, key: row.key, zone: row.zone,
+    label: row.lesson, cr: row.cr, free: row.free, doors: row.doors,
+  }));
+  return true;
+}
+
+export function scheduleSource() {
+  return PERIODS ? "evenements" : "repli";
+}
+
 export function routineAt(minutes) {
   const time = Math.floor(minutes) % 1440;
+  if (PERIODS) {
+    let current = PERIODS[0];
+    for (const entry of PERIODS) if (time >= entry.start) current = entry;
+    return current;
+  }
   let current = SCHEDULE[0];
   for (const entry of SCHEDULE) if (time >= entry[0]) current = entry;
   return { start: current[0], key: current[1], zone: current[2] };

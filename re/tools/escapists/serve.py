@@ -13,7 +13,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import crafting, gamedata, maps, render, sprites, world
+from . import crafting, gamedata, logic, maps, render, sprites, world
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 CONTENT_TYPES = {
@@ -30,6 +30,8 @@ _MAPS = {}
 _PNGS = {}
 _WORLDS = {}
 _ITEMS = {}
+_LOGIC = {}
+_HORAIRES = {}
 
 
 def _paths(game_root):
@@ -74,6 +76,16 @@ def _render(game_root, name, layer, zones):
         image.save(buffer, format="PNG")
         _PNGS[key] = buffer.getvalue()
     return _PNGS[key]
+
+
+def _horaires(game_root, routine_set):
+    """Horaires executes depuis les groupes de la frame « game »."""
+    if "jeu" not in _LOGIC:
+        _LOGIC["jeu"] = logic.GameLogic.load(game_root)
+    if routine_set not in _HORAIRES:
+        _HORAIRES[routine_set] = json.dumps(
+            _LOGIC["jeu"].payload(routine_set), ensure_ascii=False)
+    return _HORAIRES[routine_set]
 
 
 def make_handler(game_root):
@@ -161,6 +173,17 @@ def make_handler(game_root):
                     return
                 data = game_map.to_dict()
                 self._send(json.dumps(data, ensure_ascii=False).encode("utf-8"),
+                           "application/json")
+                return
+
+            if route == "/api/logic":
+                game_map = _map(game_root, query.get("name", ""))
+                if game_map is None:
+                    self._send(b'{"error": "carte introuvable"}',
+                               "application/json", 404)
+                    return
+                routine_set = game_map.info.get("RoutineSet") or "MinSec"
+                self._send(_horaires(game_root, routine_set).encode("utf-8"),
                            "application/json")
                 return
 

@@ -18,16 +18,17 @@ function image(url) {
 }
 
 export async function loadAll(mapName, lang = "fre") {
-  const [world, items, sprites, texts, speech] = await Promise.all([
+  const [world, items, sprites, texts, speech, logic] = await Promise.all([
     json("/api/world?name=" + encodeURIComponent(mapName)),
     json("/api/items?lang=" + lang),
     json("/api/sprites"),
     json("/api/texts?lang=" + lang),
     json("/api/speech?lang=" + lang),
+    json("/api/logic?name=" + encodeURIComponent(mapName)).catch(() => null),
   ]);
   const [atlas, mapImage, ventsImage] = await Promise.all([
     image(sprites.atlas), image(world.map_png), image(world.vents_png)]);
-  return { world, items: items.items, recipes: items.recipes, sprites, atlas, mapImage, ventsImage, texts, speech };
+  return { world, items: items.items, recipes: items.recipes, sprites, atlas, mapImage, ventsImage, texts, speech, logic };
 }
 
 /* Texte d'une section de data_<lang>.dat ; "#" marque un saut de ligne. */
