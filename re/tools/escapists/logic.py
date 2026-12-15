@@ -31,7 +31,7 @@ import collections
 from pathlib import Path
 
 from . import exe as exe_module
-from . import gamedata, mmf2
+from . import gamedata, mmf2, names
 
 FRAME = "game"
 COMPARISONS = {
@@ -493,9 +493,11 @@ class GameLogic:
                 key = (item.get("object_type_name"), item.get("number"))
                 if key not in ACTIONS:
                     actions[key] += 1
-        rows = [{"kind": "condition", "object": name, "number": number, "count": count}
+        rows = [{"kind": "condition", "object": name, "number": number, "count": count,
+                 "name": names.condition_name(name, number)}
                 for (name, number), count in conditions.most_common()]
-        rows += [{"kind": "action", "object": name, "number": number, "count": count}
+        rows += [{"kind": "action", "object": name, "number": number, "count": count,
+                  "name": names.action_name(name, number)}
                  for (name, number), count in actions.most_common()]
         return rows
 
