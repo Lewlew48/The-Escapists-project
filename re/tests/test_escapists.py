@@ -541,6 +541,34 @@ class TutorialTest(unittest.TestCase):
         self.assertEqual(data["solid"][16][50], "0")
         self.assertEqual(data["solid"][38][64], "0")
 
+    def test_npcs_reach_the_player_through_stairs(self):
+        from collections import deque
+        from escapists import world
+
+        game_map = maps.GameMap.load(REPO / "Data" / "Maps" / "perks.map")
+        data = world.build_world(game_map, GAME)
+        solid = data["solid"]
+        tiles = data["tiles"]
+        # Les marches (96, 97) sont praticables, les murs de cellule (7) non.
+        self.assertEqual(solid[35][43], "0")
+        self.assertEqual(tiles[35][43], 97)
+        self.assertEqual(solid[39][38], "0")
+        self.assertEqual(tiles[39][38], 96)
+        doors = {(obj.x, obj.y) for obj in game_map.objects
+                 if obj.level == 1 and obj.name.startswith("DOOR")}
+        start = (data["spawn"]["x"] // 16, (data["spawn"]["y"] - 2) // 16)
+        seen, queue = {start}, deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                inside = 0 <= ny < len(solid) and 0 <= nx < len(solid[0])
+                if inside and (nx, ny) not in seen and (solid[ny][nx] == "0" or (nx, ny) in doors):
+                    seen.add((nx, ny))
+                    queue.append((nx, ny))
+        stuck = [npc for npc in data["npcs"]
+                 if (npc["x"] // 16, (npc["y"] - 2) // 16) not in seen]
+        self.assertEqual(stuck, [])
+
 
 class LogicTest(unittest.TestCase):
     """Interpretation des groupes de la frame « game » (module ``logic``)."""

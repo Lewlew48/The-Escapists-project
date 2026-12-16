@@ -21,13 +21,45 @@ VENT_FLOOR = {26, 27}
 VENT_OBJECTS = ("VENT", "VENT_SLATS")
 
 
+# Les atlas partagent la meme disposition : ces indices ont le meme role sur
+# toutes les cartes, quelle que soit leur teinte (un mur clair de ``pcpen`` ou
+# une marche sombre de ``perks`` trompaient la luminance). Les autres tuiles
+# changent de role selon l'atlas et restent jugees a la luminance.
+WALL_TILES = {4, *range(6, 16), 18, 20, 21, 22, 23, 24, 25, 56, 90, 91, 92}
+FLOOR_TILES = {0, 1, 2, 3, 51, 66, 67, 68, 69, 96, 97}       # 96/97 : marches
+# Atlas qui s'ecartent de la disposition commune : ``pcpen`` a des marches
+# droites (57, 58, 70, 71) et diagonales (48, 49), du beton sombre (19), de
+# l'asphalte (72-75, 98-100) et des tapis (94, 95) ; ``TOL`` des tapis
+# (93-95) ; ``DTAF`` (rochers) est entierement juge a la luminance.
+TILESET_FLOORS = {"pcpen": {19, 48, 49, 57, 58, 70, 71, 72, 73, 74, 75, 94, 95,
+                            98, 99, 100},
+                  "TOL": {93, 94, 95}}
+LUMINANCE_ONLY = {"DTAF"}
+
+
+def _tile_solidity(tileset, tile):
+    """1 mur, 0 sol, None quand seule l'image peut trancher."""
+    if tileset in LUMINANCE_ONLY:
+        return None
+    if tile in FLOOR_TILES or tile in TILESET_FLOORS.get(tileset, ()):
+        return 0
+    if tile in WALL_TILES:
+        return 1
+    return None
+
+
 def _solid_grid(game_map, game_root):
     image = render.render_map(game_map, game_root, layer="Tiles").convert("L")
     pixels = image.load()
+    tiles = game_map.layers["Tiles"]
     grid = []
     for y in range(game_map.height):
         row = []
         for x in range(game_map.width):
+            known = _tile_solidity(game_map.tileset, tiles[y][x])
+            if known is not None:
+                row.append(known)
+                continue
             total = 0
             for yy in range(y * TILE, y * TILE + TILE):
                 for xx in range(x * TILE, x * TILE + TILE):
