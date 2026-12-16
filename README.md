@@ -28,6 +28,24 @@ Contrôles au clavier :
   main, **Espace** frapper, **1-6** choisir un emplacement, **X** poser,
   **R** porter ou poser un bureau, **C** bricolage, **I** profil.
 
+### Mécaniques du mode jeu
+
+Modules de `re/tools/escapists/web/js/` (données tirées de `items_`/`data_<lang>.dat`
+et des objets posés sur les cartes) :
+
+* `jobs.js` — les 10 emplois du tableau des tâches (entretien, jardinage,
+  couture, laverie, menuiserie, métal, manutention, bibliothèque, courrier,
+  cuisine) : sources, machines ou atelier (**F** avec la matière en main),
+  dépôts, flaques et mauvaises herbes, quota de 10 et paie ;
+* `security.js` — camouflage avec **F** (poster ou faux mur sur un mur cassé,
+  fausse clôture, fausse grille depuis un bureau ; **E** pour le reprendre),
+  trou de tunnel caché sous un bureau, découvertes des gardiens (motifs
+  `[Caught]`), ronde nocturne et mannequin (**F** près de ton lit), caméras
+  aveuglées par les objets `CamDis`, tireurs des tours en alerte maximale ;
+* `social.js` — opinion des détenus (cadeaux via « Donner », faveurs, coups),
+  détenus hostiles qui attaquent selon `FightFreq`, déclin quotidien des stats
+  non entraînées.
+
 ### Les horaires viennent des événements du jeu
 
 `re/tools/escapists/logic.py` **interprète** les groupes d'événements de la
@@ -42,9 +60,12 @@ La routine d'une journée est obtenue en exécutant les groupes qui comparent
 `T_hour` : heures, texte de la routine, période libre/travail et verrous de
 portes sortent du binaire, et la page `/jeu` les charge via `/api/logic`. Ce
 que l'interpréteur ne décode pas encore est **signalé** (`ignored`,
-`coverage` dans la réponse) : les conditions `System -12` qui séparent les
-quatre jeux d'horaires (Camp, MinSec, MedSec, MaxSec), les actions des
-gardiens et des PNJ, et les objets graphiques. `coverage()` donne le nombre de
+`coverage` dans la réponse) : les actions des gardiens et des PNJ, et les
+objets graphiques. Deux règles rendent l'horaire fidèle : une condition non
+décodée supposée vraie n'active ni ne désactive de conteneur (sinon
+« sleeping » ou « Lockdown (new) » basculaient la journée), et une heure où
+aucun groupe n'écrit `Lesson` garde la routine précédente (extinction des
+feux de 23:00 à 08:00 en MinSec). `coverage()` donne le nombre de
 groupes entièrement interprétables.
 
 ## Ligne de commande

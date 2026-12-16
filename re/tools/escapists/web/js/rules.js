@@ -58,18 +58,9 @@ export const isMeal = (minutes) => [4, 6, 10].includes(routineAt(minutes).key);
 export const isRollcall = (minutes) => [2, 12, 13].includes(routineAt(minutes).key);
 export const isWork = (minutes) => routineAt(minutes).key === 7;
 
-/* Emplois : zone de travail, objets du poste et produits. */
-export const JOBS = {
-  Laundry: { label: 4, zone: "Laundry", source: "JOB_DIRTY_LAUNDRY", raw: 64,
-    machine: "WASHING_MACHINE", product: 4, sink: "JOB_CLEAN_LAUNDRY", door: "DOOR_LAUNDRY" },
-  Metalshop: { label: 6, zone: "Metalshop", source: "JOB_RAW_METAL", raw: 76,
-    machine: "JOB_METAL_TOOLS", product: 77, sink: "JOB_PREPARED_METAL", door: "DOOR_METALSHOP" },
-  Mailman: { label: 9, zone: "Deliveries", source: "JOB_MAILROOM_FILE", door: "DOOR_MAILROOM" },
-  Kitchen: { label: 10, zone: "Kitchen", door: "DOOR_KITCHEN" },
-  Janitor: { label: 1, zone: "Janitor", source: "JOB_CLEANING_SUPPLIES", door: "DOOR_JANITOR" },
-};
-export const QUOTA = 10;
-export const PAY = 5;
+/* Emplois : definis dans jobs.js. */
+import { JOBS } from "./jobs.js";
+export { JOBS, QUOTA, PAY } from "./jobs.js";
 
 /* Portes : cles qui les ouvrent (identifiants d'objets, Info « Unlocks ... »). */
 const CELL_KEYS = [0, 87];
@@ -78,7 +69,9 @@ const DOOR_KEYS = {
   DOOR_ORANGE_KEY: [7, 85],
   DOOR_PRISON_ENTRANCE: [6, 88],
   DOOR_KITCHEN: [43, 58], DOOR_LAUNDRY: [43, 58], DOOR_MAILROOM: [43, 58],
-  DOOR_METALSHOP: [43, 58], DOOR_JANITOR: [43, 58],
+  DOOR_METALSHOP: [43, 58], DOOR_JANITOR: [43, 58], DOOR_WOODSHOP: [43, 58],
+  DOOR_TAILORSHOP: [43, 58], DOOR_GARDENING: [43, 58], DOOR_LIBRARIAN: [43, 58],
+  DOOR_DELIVERIES: [43, 58],
 };
 
 export function canOpen(door, state) {

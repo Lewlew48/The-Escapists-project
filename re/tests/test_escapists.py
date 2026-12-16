@@ -645,7 +645,15 @@ class LogicTest(unittest.TestCase):
 
         self.assertEqual(at(8)["key"], 2)                 # 08:00, appel matinal
         self.assertEqual(at(8)["zone"], "Rollcall")
-        self.assertEqual(at(9)["key"], 3)                 # 09:00, fermeture (groupe 1834)
+        # 09:00, petit dejeuner : la « Fermeture » qui sortait avant venait d'un
+        # conteneur de confinement active sur une condition non decodee.
+        self.assertEqual(at(9)["key"], 4)
+        self.assertEqual(at(9)["zone"], "Canteen")
+        # Extinction des feux de 23:00 a 08:00 (groupe 1845, T_hour >= 23 OU < 8),
+        # la nuit garde la routine ecrite la veille au soir.
+        self.assertEqual(at(23)["key"], 1)
+        self.assertEqual(at(3)["key"], 1)
+        self.assertEqual(at(3)["zone"], "YourCell")
         self.assertEqual(at(12)["key"], 6)                # 12:00, dejeuner
         self.assertEqual(at(16)["cr"], "Workout")         # 16:00, sport (MinSec)
         self.assertEqual(at(22)["key"], 12)               # 22:00, appel du soir

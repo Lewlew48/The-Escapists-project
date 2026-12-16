@@ -132,6 +132,8 @@ class Interpreter:
         self.unknown_actions = collections.Counter()
         self.ignore_unknown = True
         self.current_container = None
+        # Une condition non decodee a ete supposee vraie dans le groupe courant.
+        self.assumed = False
 
     # -- expressions -------------------------------------------------------
     @staticmethod
@@ -197,7 +199,10 @@ class Interpreter:
         handler = CONDITIONS.get((item.get("object_type_name"), item.get("number")))
         if handler is None:
             self.unknown_conditions[(item.get("object_type_name"), item.get("number"))] += 1
-            return True if self.ignore_unknown else None
+            if self.ignore_unknown:
+                self.assumed = True
+                return True
+            return None
         return handler(self, item)
 
     # -- actions -----------------------------------------------------------
@@ -226,6 +231,7 @@ class Interpreter:
         return any(all(self.condition(item) for item in block) for block in blocks)
 
     def run_group(self, group):
+        self.assumed = False
         if not self.conditions_hold(group.get("conditions")):
             return False
         for item in group.get("actions") or []:
@@ -321,10 +327,17 @@ def _condition_on_group_activation(interpreter, item):
 
 
 def _action_activate_group(interpreter, item):
+    # Un conteneur d'etat (sommeil, confinement...) ne s'active que sur des
+    # conditions prouvees : une condition non decodee supposee vraie (le
+    # joueur est au lit, l'alarme sonne) ne doit pas basculer tout l'horaire.
+    if interpreter.assumed:
+        return
     interpreter.world.set_group(_group_id(item), True)
 
 
 def _action_deactivate_group(interpreter, item):
+    if interpreter.assumed:
+        return
     interpreter.world.set_group(_group_id(item), False)
 
 
@@ -464,10 +477,21 @@ class GameLogic:
 
     def schedule(self, routine_set="MinSec", step=15):
         """Periodes de la journee, executees depuis les groupes de la frame."""
-        periods = []
+        snapshots = []
         for minute in range(0, 1440, step):
             world, _ = self.routine_state(routine_set, minute // 60, minute % 60)
-            snapshot = self._snapshot(world)
+            snapshots.append((minute, self._snapshot(world)))
+        # Les variables de routine persistent dans le jeu : une heure ou aucun
+        # groupe n'ecrit ``Lesson`` garde la routine precedente (celle de la
+        # veille au soir pour le debut de journee, ex. extinction des feux).
+        written = [state for _, state in snapshots if state["lesson"]]
+        carry = written[-1] if written else None
+        periods = []
+        for minute, snapshot in snapshots:
+            if snapshot["lesson"]:
+                carry = snapshot
+            elif carry is not None:
+                snapshot = carry
             if periods and periods[-1]["state"] == snapshot:
                 continue
             periods.append({"from": minute, "state": snapshot})

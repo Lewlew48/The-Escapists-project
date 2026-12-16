@@ -13,6 +13,9 @@ import * as R from "./rules.js";
 import { bfs, follow, lineOfSight, npcZone, randomTileIn, tileOf } from "./npc.js";
 import { makeUI } from "./ui.js";
 import { makeTutorial, TUTORIAL } from "./tutorial.js";
+import { makeJobs } from "./jobs.js";
+import { makeSecurity } from "./security.js";
+import { makeSocial, OPINION_START } from "./social.js";
 
 const TILE = R.TILE;
 const ZOOM = 2;
@@ -29,6 +32,7 @@ const keys = new Set();
 const game = { paused: true, actions: {}, say };
 
 let D, world, solid, vents, props, doors, loot, itemsById, text, speak, sprites, ui;
+let jobs, security, social;
 let tut = null;          // didacticiel (frame « tutorial » de l'exe) ou null
 let climb = 0;           // temps passe a pousser contre un bureau avant d'y monter
 let climbed = false;     // on vient de monter : relacher la direction avant de redescendre
@@ -126,6 +130,7 @@ function newGame(name, look) {
     containers: {}, broken: {}, tunnels: {}, entrances: {}, ground: [],
     job, jobCount: 0, underground: false, unbraced: 0, favour: null, refilled: 0,
     weapon: null, vents: false, onDesk: null, carrying: null, openVents: {}, moved: {}, flags: {},
+    covered: {}, cameras: {}, dummy: false, tasks: [], trained: {},
   };
   refill();
   if (tut) tut.setup(state, props);
@@ -133,7 +138,10 @@ function newGame(name, look) {
 
 /* Champs ajoutes apres les premieres sauvegardes. */
 function upgrade(saved) {
-  return { weapon: null, vents: false, onDesk: null, carrying: null, openVents: {}, moved: {}, flags: {}, ...saved };
+  return {
+    weapon: null, vents: false, onDesk: null, carrying: null, openVents: {}, moved: {}, flags: {},
+    covered: {}, cameras: {}, dummy: false, tasks: [], trained: {}, ...saved,
+  };
 }
 
 /* Position courante des bureaux deplaces (state.moved, par identifiant). */
@@ -184,13 +192,14 @@ function spawnNpcs() {
         ? [makeItem(R.pick(R.KEY_ITEMS)), ...(Math.random() < 0.5 ? [makeItem(3)] : [])]
         : R.pickMany(loot.carry, Math.floor(Math.random() * 3)).map(makeItem),
       offers: guard ? [] : R.pickMany(loot.shop, 2).map((id) => ({ id, price: item(id).buy })),
-      bubble: null,
+      bubble: null, opinion: (state.opinions && state.opinions[index]) ?? OPINION_START,
     };
   });
 }
 
 function save() {
   if (tut) return;
+  state.opinions = npcs.map((npc) => npc.opinion);
   try {
     localStorage.setItem(SAVE_PREFIX + mapName, JSON.stringify(state));
   } catch (error) {
@@ -253,7 +262,11 @@ function onRoutineChange(before, now) {
       say(text("Caught", 14));
     }
   }
+  if (now.key === 7 && state.job) {
+    jobs.startShift(world, (rect) => randomTileIn(rect, (x, y) => npcPass(x, y) && !solid[y][x]));
+  }
   if (before && before.key === 7 && state.job) {
+    jobs.endShift();
     if (state.jobCount < R.QUOTA) {
       say(text("Job Board", 18).split("\n")[0]);
       state.job = null;
@@ -356,6 +369,9 @@ function useSelected() {
   if (!slot || cooldown > 0) return;
   const it = item(slot.id);
 
+  /* Camouflage, mannequin, cameras, puis travail d'atelier avec l'objet en main. */
+  if (security.useHeld(index) || jobs.useHeld(index)) return;
+
   if (it.outfit) {
     state.inv[index] = state.outfit;
     state.outfit = slot;
@@ -373,6 +389,7 @@ function useSelected() {
     if (tired()) return;
     state.stats.intellect = clamp(state.stats.intellect + 1, 0, 100);
     state.stats.fatigue = clamp(state.stats.fatigue + 3, 0, 100);
+    social.trained("intellect");
     cooldown = 1;
     say(text("Action", 6) + " — " + text("Stats", 3) + " " + state.stats.intellect);
     return;
@@ -450,6 +467,7 @@ function attack() {
   const weapon = state.weapon ? item(state.weapon.id).weapon : held && item(held.id).weapon;
   target.health -= 6 + state.stats.strength / 8 + (weapon || 0) * 6;
   target.hostile = 40;
+  social.change(target, -30);
   if (state.weapon) {
     state.weapon.dur -= item(state.weapon.id).decay || 0;
     if (state.weapon.dur <= 0) state.weapon = null;
@@ -510,7 +528,6 @@ function dropSelected() {
 
 const CONTAINERS = new Set(["PERSONAL_DESK", "PRISONER_STASH", "MEDICAL_SUPPLIES", "FREEZER",
   "JOB_CLEANING_SUPPLIES", "FORCED_PRISONER_DESK"]);
-const SOURCES = { JOB_DIRTY_LAUNDRY: 64, JOB_RAW_METAL: 76, JOB_RAW_WOOD: 12 };
 const HOVERS = {
   PERSONAL_DESK: 2, FORCED_PRISONER_BED: 6, FORCED_PRISONER_DESK: 7, JOB_DIRTY_LAUNDRY: 8,
   JOB_CLEAN_LAUNDRY: 9, JOB_CLEANING_SUPPLIES: 10, CONTRABAND_DETECTOR: 11, SERVING_TABLE: 12,
@@ -520,6 +537,10 @@ const HOVERS = {
   WASHING_MACHINE: 35, SUN_LOUNGER: 36, TRAINING_INTERNET: 39, JOB_MAILROOM_FILE: 40,
   JOB_SELECTION: 45, CABLE_TV: 46, SOLITARY_BED: 47, PAYPHONE: 48, CHAIR: 50,
   LADDER_UP: 4, LADDER_DOWN: 5, SECURITY_CAMERA: 1, JOB_METAL_TOOLS: 42,
+  SINK: 15, GENERATOR: 27, JOB_PREPARED_WOOD: 29, TRAINING_BOOKSHELF: 32, JOB_BOOK_CHEST: 33,
+  JOB_FABRIC_CHEST: 37, JOB_CLOTHING_STORAGE: 38, JOB_DELIVERIES_TRUCK: 66, JOB_GARDENING_TOOLS: 67,
+  PRISON_SNIPER: 71, TRAINING_JOGGING: 21, TRAINING_SKIPPING: 22, TRAINING_PRESSUPS: 23,
+  TRAINING_SPEEDBAG: 25, TRAINING_PUNCHBAG: 26, TRAINING_CHINUP: 73,
 };
 
 function propLabel(name) {
@@ -557,6 +578,14 @@ function targets() {
     list.push({ kind: "digup", dist: 50, label: text("Hovers", 60) });
   }
   if (!state.underground) {
+    for (const task of state.tasks) {
+      const dist = Math.hypot(task.x * TILE + 8 - px, task.y * TILE + 8 - py);
+      if (dist < 16) list.push({ kind: "task", ref: task, dist, label: jobs.taskLabel(task) });
+    }
+    const f = facingTile();
+    const coverKey = keyOf(f.x, f.y);
+    const cover = security.coverAt(coverKey);
+    if (cover) list.push({ kind: "cover", ref: coverKey, dist: 2, label: item(cover).name + " ↑" });
     for (const npc of npcs) {
       const dist = Math.hypot(npc.x - px, npc.y - 8 - py);
       if (dist < 22) list.push({ kind: "npc", ref: npc, dist: dist - 10, label: npc.name || (npc.kind === "guard" ? "Gardien" : "Détenu") });
@@ -596,6 +625,8 @@ function interact() {
     return;
   }
   if (target.kind === "digup") return digUp();
+  if (target.kind === "task") return jobs.doTask(target.ref);
+  if (target.kind === "cover") return security.removeCover(target.ref);
   if (target.kind === "npc") return talk(target.ref);
   usePropObject(target.ref);
 }
@@ -650,7 +681,13 @@ function talk(npc) {
     const has = state.inv.findIndex((s) => s && s.id === favour.item);
     options.push({
       label: text("Favour_Box", 6) + " ($" + favour.reward + ")", disabled: has < 0,
-      run: () => { state.inv[has] = null; state.stats.money += favour.reward; state.favour = null; say("+$" + favour.reward); },
+      run: () => {
+        state.inv[has] = null;
+        state.stats.money += favour.reward;
+        state.favour = null;
+        social.change(npc, 15);
+        say("+$" + favour.reward);
+      },
     });
   } else if (!favour) {
     const wanted = R.pick(loot.desk);
@@ -663,16 +700,18 @@ function talk(npc) {
       },
     });
   }
+  options.push(...social.giftOptions(npc));
   options.push({ label: text("Misc", 23) || "Fermer", run: () => true });
-  ui.choose("Détenu", speak("Banter"), options);
+  ui.choose("Détenu · " + social.label(npc), speak("Banter"), options);
 }
 
 function usePropObject(prop) {
   const name = prop.name;
   const key = prop.uid;
   const s = state.stats;
-  const job = state.job && R.JOBS[state.job];
-  const working = job && R.isWork(state.minutes);
+
+  /* Objets des postes de travail (sources, machines, depots) : jobs.js. */
+  if (jobs.useProp(prop)) return;
 
   if (CONTAINERS.has(name)) {
     const own = name === "FORCED_PRISONER_DESK";
@@ -685,44 +724,11 @@ function usePropObject(prop) {
     });
     return;
   }
-  if (SOURCES[name]) {
-    if (!give(state.inv, SOURCES[name])) return say(text("Misc", 7));
-    if (!working && seen) raiseHeat(20);
-    say(item(SOURCES[name]).name);
-    return;
-  }
-  if (job && name === job.machine) {
-    const index = state.inv.findIndex((slot) => slot && slot.id === job.raw);
-    if (index < 0) return say(text("Misc", 5));
-    if (tired()) return;
-    state.inv[index] = makeItem(job.product);
-    s.fatigue = clamp(s.fatigue + 4, 0, 100);
-    cooldown = 0.8;
-    say(item(job.product).name);
-    return;
-  }
-  if (name === "WASHING_MACHINE" || name === "JOB_METAL_TOOLS") return say(text("Misc", 5));
-  if (name === "JOB_CLEAN_LAUNDRY" || name === "JOB_PREPARED_METAL") {
-    const product = name === "JOB_CLEAN_LAUNDRY" ? 4 : 77;
-    const index = state.inv.findIndex((slot) => slot && slot.id === product);
-    if (index < 0) return say(text("Misc", 5));
-    state.inv[index] = null;
-    if (working && job.product === product) {
-      state.jobCount += 1;
-      s.money += R.PAY;
-      say(text("Misc", 12) + " " + state.jobCount + "/" + R.QUOTA + " · +$" + R.PAY);
-    }
-    return;
-  }
-  if (name === "JOB_MAILROOM_FILE") {
-    if (state.job !== "Mailman" || !R.isWork(state.minutes)) return say(text("Misc", 5));
-    state.jobCount += 1;
-    s.money += R.PAY;
-    cooldown = 1;
-    say(text("Action", 7) + " " + state.jobCount + "/" + R.QUOTA);
-    return;
-  }
+  if (["WASHING_MACHINE", "JOB_METAL_TOOLS", "OVEN", "JOB_MAILROOM_FILE", "JOB_CLEAN_LAUNDRY",
+    "JOB_PREPARED_METAL", "JOB_PREPARED_WOOD", "JOB_CLOTHING_STORAGE", "JOB_DELIVERIES_RED_BOX",
+    "JOB_DELIVERIES_BLUE_BOX", "JOB_GARDENING_TOOLS"].includes(name)) return say(text("Misc", 5));
   if (name === "JOB_SELECTION") return jobBoard();
+  if (name === "FORCED_PRISONER_BED" && !R.isLightsOut(state.minutes) && security.takeDummy()) return;
   if (name === "FORCED_PRISONER_BED") {
     if (!R.isLightsOut(state.minutes)) return say(text("Popups", 11));
     if (state.minutes >= 12 * 60) state.day += 1;
@@ -760,9 +766,15 @@ function usePropObject(prop) {
     cooldown = 1;
     return say(text("Misc", 19, { fat: 15 }));
   }
-  const training = { TRAINING_WEIGHT: "strength", TRAINING_TREADMILL: "speed", TRAINING_INTERNET: "intellect" }[name];
+  const training = {
+    TRAINING_WEIGHT: "strength", TRAINING_PUNCHBAG: "strength", TRAINING_PRESSUPS: "strength",
+    TRAINING_CHINUP: "strength", TRAINING_TREADMILL: "speed", TRAINING_JOGGING: "speed",
+    TRAINING_SKIPPING: "speed", TRAINING_SPEEDBAG: "speed", TRAINING_INTERNET: "intellect",
+    TRAINING_BOOKSHELF: "intellect",
+  }[name];
   if (training) {
     if (tired()) return;
+    social.trained(training);
     s[training] = clamp(s[training] + 1, 0, 100);
     s.fatigue = clamp(s.fatigue + (training === "intellect" ? 5 : 8), 0, 100);
     cooldown = 1;
@@ -775,17 +787,20 @@ function usePropObject(prop) {
 }
 
 function jobBoard() {
-  const available = Object.keys(R.JOBS).filter((name) => world.jobs[name] === "1" ||
-    (name === "Mailman" && world.jobs.Mailman === "1"));
+  const available = jobs.available(world);
   const options = available.map((name) => ({
     label: text("Jobs", R.JOBS[name].label) + (state.job === name ? " ✓" : ""),
     run: () => {
       state.job = name;
       state.jobCount = 0;
+      state.tasks = [];
+      if (R.isWork(state.minutes)) {
+        jobs.startShift(world, (rect) => randomTileIn(rect, (x, y) => npcPass(x, y) && !solid[y][x]));
+      }
       say(text("Job Board", 7).split("\n")[0]);
     },
   }));
-  if (state.job) options.push({ label: text("Job Board", 2), run: () => { state.job = null; } });
+  if (state.job) options.push({ label: text("Job Board", 2), run: () => { state.job = null; state.tasks = []; } });
   options.push({ label: text("Misc", 23) || "Fermer", run: () => true });
   ui.choose(text("Hovers", 45), state.job ? text("Job_Descrip", state.job) : text("Job Board", 1), options);
 }
@@ -953,6 +968,7 @@ function update(dt) {
     state.day += 1;
   }
   if (state.refilled !== state.day) {
+    social.newDay(state.refilled);
     refill();
     state.jobCount = 0;
   }
@@ -964,7 +980,7 @@ function update(dt) {
 
   move(dt);
 
-  seen = guardsSee();
+  seen = guardsSee() || security.camerasSee();
   s.health = clamp(s.health + dt * 0.03, 0, 100);
   s.fatigue = clamp(s.fatigue - dt * 0.02, 0, 100);
   cooldown = Math.max(0, cooldown - dt);
@@ -996,20 +1012,11 @@ function update(dt) {
   }
   lastDetector = detector || null;
 
-  /* Les gardiens reperent les trous et clotures decoupees. */
-  for (const [key, kind] of Object.entries(state.broken)) {
-    const [x, y] = key.split(",").map(Number);
-    for (const npc of npcs) {
-      if (npc.kind !== "guard" || npc.ko) continue;
-      const t = tileOf(npc);
-      if (Math.abs(t.x - x) + Math.abs(t.y - y) <= 4 && lineOfSight(solid, t, { x, y })) {
-        delete state.broken[key];
-        raiseHeat(100);
-        say(text("Caught", kind === "fence" ? 5 : 8));
-        break;
-      }
-    }
-  }
+  /* Gardiens : trous non camoufles, ronde nocturne ; tireurs ; detenus hostiles. */
+  security.patrol();
+  security.bedCheck();
+  security.snipers(dt);
+  social.tempers(npcs, dt, world.info.FightFreq);
 
   for (const npc of npcs) updateNpc(npc, dt);
 
@@ -1108,6 +1115,11 @@ function draw() {
     ctx.drawImage(state.vents || state.onDesk ? D.ventsImage : D.mapImage, 0, 0);
     for (const [key, kind] of Object.entries(state.broken)) {
       const [x, y] = key.split(",").map(Number);
+      if (state.covered[key]) {
+        /* Camouflage pose (poster, faux mur, fausse cloture) : son icone. */
+        sprites.drawItem(ctx, state.covered[key], x * TILE + 8, y * TILE + 8);
+        continue;
+      }
       ctx.fillStyle = kind === "fence" ? "rgba(70,110,40,.85)" : "#1b120b";
       ctx.fillRect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4);
     }
@@ -1115,9 +1127,15 @@ function draw() {
       const [x, y] = key.split(",").map(Number);
       sprites.drawAnim(ctx, "Dig Hole", 0, 0, 0, x * TILE + 8, y * TILE + 8);
     }
+    drawTasks();
     drawProps();
+    if (state.dummy) {
+      const bed = propsNamed("FORCED_PRISONER_BED")[0];
+      if (bed) sprites.drawItem(ctx, 126, bed.x * TILE + 8, bed.y * TILE + 8);
+    }
     for (const vent of world.vent_objects) {
-      const open = state.openVents[keyOf(vent.x, vent.y)];
+      const key = keyOf(vent.x, vent.y);
+      const open = state.openVents[key] && !state.covered[key];
       sprites.drawAnim(ctx, "Vent Cover", open ? 1 : 0, 0, 0, vent.x * TILE, vent.y * TILE);
     }
     /* Couche superieure (sur un bureau ou dans les gaines) : parois des gaines
@@ -1213,6 +1231,24 @@ function drawProps() {
     }
     const sprite = PROP_SPRITES[prop.name];
     if (sprite) sprites.drawAnim(ctx, sprite[0], sprite[1], sprite[2], 0, prop.x * TILE, prop.y * TILE);
+  }
+}
+
+/* Taches de service au sol : flaques (entretien) et mauvaises herbes (jardin). */
+function drawTasks() {
+  for (const task of state.tasks) {
+    const x = task.x * TILE;
+    const y = task.y * TILE;
+    if (task.kind === "weed") {
+      ctx.fillStyle = "#2f7d32";
+      ctx.fillRect(x + 5, y + 6, 2, 7);
+      ctx.fillRect(x + 8, y + 4, 2, 9);
+      ctx.fillRect(x + 11, y + 7, 2, 6);
+    } else {
+      ctx.fillStyle = "rgba(120,90,40,.75)";
+      ctx.fillRect(x + 3, y + 6, 10, 6);
+      ctx.fillRect(x + 5, y + 4, 6, 10);
+    }
   }
 }
 
@@ -1449,6 +1485,22 @@ async function boot() {
   doors = new Map(props.filter((prop) => prop.name.startsWith("DOOR_") || prop.name === "TUT_DOOR_OUTSIDE")
     .map((prop) => [keyOf(prop.x, prop.y), prop]));
   loot = R.lootTables(D.items, world.info.Tileset || "perks");
+  const env = {
+    state: () => state, props: () => props, npcs: () => npcs, solid: () => solid,
+    item, text, speak, say, give, makeItem, keyOf, pick: R.pick, tired, facingTile, ventNear,
+    wear, raiseHeat, inZone: (name) => inZone(name),
+    isWork: () => R.isWork(state.minutes), routine: () => R.routineAt(state.minutes),
+    cooldown: (value) => { cooldown = value; },
+    suspicious: (amount) => { if (seen) raiseHeat(amount); },
+    clock: () => state.day * 1440 + state.minutes,
+    damage: (amount) => {
+      state.stats.health -= amount;
+      if (state.stats.health <= 0) knockedOut();
+    },
+  };
+  jobs = makeJobs(env);
+  security = makeSecurity(env);
+  social = makeSocial(env);
   $("prison").textContent = world.info.MapName || mapName;
   state = null;
   newGame("Détenu", 0);
@@ -1461,6 +1513,8 @@ async function boot() {
 window.__jeu = {
   get state() { return state; }, get npcs() { return npcs; }, get props() { return props; },
   recipes: () => D.recipes, interact, useSelected, targets, act, carry, attack,
+  get jobs() { return jobs; }, get security() { return security; }, get social() { return social; },
+  talk: (npc) => talk(npc), usePropObject: (prop) => usePropObject(prop),
 };
 
 boot();
