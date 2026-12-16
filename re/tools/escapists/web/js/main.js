@@ -16,6 +16,7 @@ import { makeTutorial, TUTORIAL } from "./tutorial.js";
 import { makeJobs } from "./jobs.js";
 import { makeSecurity } from "./security.js";
 import { makeSocial, OPINION_START } from "./social.js";
+import { makeCombat } from "./combat.js";
 
 const TILE = R.TILE;
 const ZOOM = 2;
@@ -32,7 +33,7 @@ const keys = new Set();
 const game = { paused: true, actions: {}, say };
 
 let D, world, solid, vents, props, doors, loot, itemsById, text, speak, sprites, ui;
-let jobs, security, social;
+let jobs, security, social, combat;
 let tut = null;          // didacticiel (frame « tutorial » de l'exe) ou null
 let climb = 0;           // temps passe a pousser contre un bureau avant d'y monter
 let climbed = false;     // on vient de monter : relacher la direction avant de redescendre
@@ -177,8 +178,10 @@ function refill() {
 function spawnNpcs() {
   if (tut) {
     npcs = tut.npcs();
+    npcs.forEach(combat.prime);
     return;
   }
+  const lvl = Math.max(1, Number(world.info.NPClvl) || 1);
   const cells = Object.keys(world.zones).filter((name) => name.startsWith("Cells") && world.zones[name]);
   npcs = world.npcs.map((spawn, index) => {
     const guard = spawn.kind === "guard";
@@ -192,9 +195,13 @@ function spawnNpcs() {
         ? [makeItem(R.pick(R.KEY_ITEMS)), ...(Math.random() < 0.5 ? [makeItem(3)] : [])]
         : R.pickMany(loot.carry, Math.floor(Math.random() * 3)).map(makeItem),
       offers: guard ? [] : R.pickMany(loot.shop, 2).map((id) => ({ id, price: item(id).buy })),
-      bubble: null, opinion: (state.opinions && state.opinions[index]) ?? OPINION_START,
+      bubble: null,
+      /* Opinion de depart (groupe 552) : 75 - 25 x NPClvl + Random(50). */
+      opinion: (state.opinions && state.opinions[index]) ??
+        (guard ? OPINION_START : Math.max(0, Math.min(100, 75 - 25 * lvl + Math.floor(Math.random() * 50)))),
     };
   });
+  npcs.forEach(combat.prime);
 }
 
 function save() {
@@ -298,7 +305,11 @@ function knockedOut() {
   const bed = propsNamed("MEDICAL_BED")[0] || propsNamed("FORCED_PRISONER_BED")[0];
   state.inv = state.inv.map((slot) => (slot && item(slot.id).illegal ? null : slot));
   state.stats.money = Math.floor(state.stats.money * 0.9);
-  state.stats.health = 60;
+  /* « HP gone » : 75 % des PV, fatigue -50, plus de cible. */
+  state.stats.health = 75;
+  state.stats.fatigue = Math.max(0, state.stats.fatigue - 50);
+  state.combat = false;
+  state.target = null;
   state.minutes += 120;
   Object.assign(state.player, nextTo(bed));
   for (const npc of npcs) npc.hostile = 0;
@@ -370,7 +381,7 @@ function useSelected() {
   const it = item(slot.id);
 
   /* Camouflage, mannequin, cameras, puis travail d'atelier avec l'objet en main. */
-  if (security.useHeld(index) || jobs.useHeld(index)) return;
+  if (combat.useHeld(index) || security.useHeld(index) || jobs.useHeld(index)) return;
 
   if (it.outfit) {
     state.inv[index] = state.outfit;
@@ -454,33 +465,6 @@ function useSelected() {
     return;
   }
   say(text("Misc", 5));
-}
-
-function attack() {
-  if (cooldown > 0 || state.underground || state.vents || state.onDesk || tired()) return;
-  const target = npcs.find((npc) => !npc.ko && Math.hypot(npc.x - state.player.x, npc.y - state.player.y) < 22);
-  cooldown = 0.45;
-  state.stats.fatigue = clamp(state.stats.fatigue + 2, 0, 100);
-  if (!target) return;
-  /* Arme equipee (emplacement Weapon du profil), sinon objet en main. */
-  const held = state.weapon ? null : state.inv[state.selected];
-  const weapon = state.weapon ? item(state.weapon.id).weapon : held && item(held.id).weapon;
-  target.health -= 6 + state.stats.strength / 8 + (weapon || 0) * 6;
-  target.hostile = 40;
-  social.change(target, -30);
-  if (state.weapon) {
-    state.weapon.dur -= item(state.weapon.id).decay || 0;
-    if (state.weapon.dur <= 0) state.weapon = null;
-  } else if (weapon) {
-    wear(state.selected);
-  }
-  target.bubble = { text: speak("Attacked"), until: performance.now() + 2000 };
-  if (target.kind === "guard") raiseHeat(100, speak("Guards_Halt"));
-  if (target.health <= 0) {
-    target.ko = tut ? Infinity : 90;
-    target.hostile = 0;
-    target.path = null;
-  }
 }
 
 /* Porter / poser un bureau (clic droit dans le jeu, groupes Build_Desk). */
@@ -858,30 +842,26 @@ function axis(positive, negative) {
 }
 
 function updateNpc(npc, dt) {
-  if (npc.ko > 0) {
-    npc.ko -= dt;
-    if (npc.ko <= 0) { npc.ko = 0; npc.health = 100; }
-    return;
-  }
+  /* Assomme : combat.js decompte le KO. */
+  if (npc.ko > 0) return;
   const dist = Math.hypot(npc.x - state.player.x, npc.y - state.player.y);
-  const chasing = !state.underground && ((npc.kind === "guard" && state.stats.heat >= 99) || npc.hostile > 0);
-  if (npc.hostile > 0) npc.hostile -= dt;
-  if (chasing) {
+  const chasing = !state.underground && !state.vents && ((npc.kind === "guard" && state.stats.heat >= 99) || npc.hostile > 0);
+  if (npc.hostile > 0) npc.hostile = Math.max(0, npc.hostile - dt);
+  const foe = chasing ? null : npc.foe;
+  if (chasing || foe) {
+    const goal = foe || state.player;
     npc.repath -= dt;
     if (npc.repath <= 0 || !npc.path) {
-      npc.path = bfs(solid, tileOf(npc), playerTile(), npcPass) || [];
+      npc.path = bfs(solid, tileOf(npc), tileOf(goal), npcPass) || [];
       npc.repath = 0.5;
     }
-    follow(npc, npc.kind === "guard" ? 70 : 58, dt);
-    if (dist < 14) {
-      if (npc.kind === "guard" && state.stats.heat >= 99) return caught(R.isLightsOut(state.minutes) ? 3 : 20);
-      npc.hit -= dt;
-      if (npc.hit <= 0) {
-        npc.hit = 0.8;
-        state.stats.health -= 7;
-        if (state.stats.health <= 0) knockedOut();
-      }
+    /* Au contact on s'arrete pour frapper au lieu de tourner autour. */
+    if (Math.hypot(npc.x - goal.x, npc.y - goal.y) > 12) follow(npc, npc.kind === "guard" ? 70 : 58, dt);
+    else faceTowards(npc, goal);
+    if (chasing && dist < 14 && npc.kind === "guard" && state.stats.heat >= 99) {
+      return caught(R.isLightsOut(state.minutes) ? 3 : 20);
     }
+    combat.engage(npc, foe || "player");
     return;
   }
   if (npc.wait > 0) { npc.wait -= dt; return; }
@@ -894,6 +874,13 @@ function updateNpc(npc, dt) {
     npc.path = null;
     npc.wait = 2 + Math.random() * 6;
   }
+}
+
+function faceTowards(npc, goal) {
+  const dx = goal.x - npc.x;
+  const dy = goal.y - npc.y;
+  if (Math.abs(dx) > Math.abs(dy)) npc.dir = dx > 0 ? "right" : "left";
+  else npc.dir = dy > 0 ? "down" : "up";
 }
 
 /* Deplacement du joueur : murs, bureaux (on y monte en poussant contre), gaines. */
@@ -952,7 +939,7 @@ function update(dt) {
   if (tut) {
     move(dt);
     cooldown = Math.max(0, cooldown - dt);
-    s.health = clamp(s.health + dt * 0.03, 0, 100);
+    combat.update(dt);
     for (const npc of npcs) updateNpc(npc, dt);
     tut.update(state, npcs);
     if (toastUntil && performance.now() > toastUntil) {
@@ -981,7 +968,6 @@ function update(dt) {
   move(dt);
 
   seen = guardsSee() || security.camerasSee();
-  s.health = clamp(s.health + dt * 0.03, 0, 100);
   s.fatigue = clamp(s.fatigue - dt * 0.02, 0, 100);
   cooldown = Math.max(0, cooldown - dt);
 
@@ -1017,6 +1003,7 @@ function update(dt) {
   security.bedCheck();
   security.snipers(dt);
   social.tempers(npcs, dt, world.info.FightFreq);
+  combat.update(dt);
 
   for (const npc of npcs) updateNpc(npc, dt);
 
@@ -1175,14 +1162,16 @@ function draw() {
     if (who.player) {
       const lift = state.onDesk ? 6 : 0;
       sprites.drawCharacter(ctx, "Player_" + state.look, outfitSprite(state.outfit && state.outfit.id),
-        p.dir, keys.size ? p.step : 0, p.x, p.y - lift);
+        p.dir, keys.size ? p.step : 0, p.x, p.y - lift, 1, combat.pose(state));
       if (state.carrying) sprites.drawAnim(ctx, "Desks", 0, 24, 0, p.x - 8, p.y - 30);
     } else {
-      sprites.drawCharacter(ctx, who.body, who.outfit, who.dir, who.path && who.path.length ? who.step : 0,
-        who.x, who.y, who.ko ? 0.45 : 1);
+      sprites.drawCharacter(ctx, who.body, who.outfit, who.ko ? "right" : who.dir,
+        who.path && who.path.length ? who.step : 0, who.x, who.y, 1, combat.pose(who));
       if (who.merchant && who.offers.length && Math.floor(now / 350) % 2) drawBag(who.x, who.y - 26);
     }
   }
+
+  if (!state.underground && !state.vents) combat.draw(ctx);
 
   if (marks && marks.arrow) {
     const bob = Math.round(Math.sin(now / 150) * 2);
@@ -1317,7 +1306,7 @@ function hud() {
   }
   const target = targets();
   const desk = state.carrying ? "R — poser le bureau" : !state.onDesk && !state.vents && !state.underground && carryableDesk() ? "R — porter le bureau" : "";
-  $("prompt").textContent = [target ? "E — " + target.label : "", desk].filter(Boolean).join(" · ");
+  $("prompt").textContent = [combat.status(), target ? "E — " + target.label : "", desk].filter(Boolean).join(" · ");
 }
 
 function loop(now) {
@@ -1409,7 +1398,8 @@ game.portrait = () => sprites.portrait("Player_" + state.look, outfitSprite(stat
 const ACTIONS = {
   KeyE: interact,
   KeyF: useSelected,
-  Space: attack,
+  Space: () => combat.toggle(),
+  Tab: () => combat.cycle(),
   KeyX: dropSelected,
   KeyR: carry,
   KeyC: () => ui.crafting(state, D.recipes),
@@ -1430,7 +1420,7 @@ function act(code) {
 
 window.addEventListener("keydown", (event) => {
   if (event.target.tagName === "INPUT") return;
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab"].includes(event.code)) event.preventDefault();
   if (event.repeat && ACTIONS[event.code]) return;
   if (ACTIONS[event.code] || event.code === "Escape" || /^Digit/.test(event.code)) {
     act(event.code);
@@ -1498,6 +1488,10 @@ async function boot() {
       if (state.stats.health <= 0) knockedOut();
     },
   };
+  combat = makeCombat({
+    ...env, social: () => social, knockedOut, guardsSee, lineOfSight, tileOf,
+    level: () => world.info.NPClvl, isTutorial: () => Boolean(tut),
+  });
   jobs = makeJobs(env);
   security = makeSecurity(env);
   social = makeSocial(env);
@@ -1512,7 +1506,8 @@ async function boot() {
 // Point d'entree des verifications automatiques du builder.
 window.__jeu = {
   get state() { return state; }, get npcs() { return npcs; }, get props() { return props; },
-  recipes: () => D.recipes, interact, useSelected, targets, act, carry, attack,
+  recipes: () => D.recipes, interact, useSelected, targets, act, carry,
+  get combat() { return combat; },
   get jobs() { return jobs; }, get security() { return security; }, get social() { return social; },
   talk: (npc) => talk(npc), usePropObject: (prop) => usePropObject(prop),
 };

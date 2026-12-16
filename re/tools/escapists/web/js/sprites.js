@@ -32,17 +32,19 @@ export function makeSprites(desc, atlas) {
     if (alpha !== 1) ctx.globalAlpha = 1;
   }
 
-  function framesFor(name, dir) {
-    const anim = desc.characters[name] && desc.characters[name][0];
+  function framesFor(name, dir, index = 0) {
+    const anims = desc.characters[name];
+    const anim = anims && (anims[index] || anims[0]);
     if (!anim) return null;
     return anim[DIRS[dir]] || anim[24] || Object.values(anim)[0];
   }
 
-  /* (x, y) = pieds du personnage ; les images font 16 px, point chaud au centre. */
-  function drawCharacter(ctx, body, outfit, dir, step, x, y, alpha = 1) {
+  /* (x, y) = pieds du personnage ; les images font 16 px, point chaud au centre.
+     ``anim`` : 0 marche, 6 coup de poing, 8 assomme (au sol). */
+  function drawCharacter(ctx, body, outfit, dir, step, x, y, alpha = 1, anim = 0) {
     for (const name of [body, outfit]) {
       if (!name) continue;
-      const frames = framesFor(name, dir);
+      const frames = framesFor(name, dir, anim);
       if (!frames || !frames.length) continue;
       drawFrame(ctx, frames[Math.floor(step) % frames.length], x, y - 8, alpha);
     }
